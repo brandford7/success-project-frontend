@@ -1,36 +1,53 @@
-// This defines what a User object looks like
 export interface User {
-  id: string; // User's unique ID
-  email: string | null; // User's email (can be null if they used phone)
-  phoneNumber: string | null; // User's phone (can be null if they used email)
-  roles: string[]; // Array of role names like ['user'] or ['admin']
-  isVip: boolean; // Is the user a VIP subscriber?
-  vipExpiresAt: string | null // When does VIP expire?
-  createdAt: string; // When was the account created?
+  id: string;
+  email: string | null;
+  phoneNumber: string | null;
+  roles: string[];
+  isVip: boolean;
+  vipExpiresAt: string | null;
+  emailVerified: boolean;
+  createdAt: string;
+  /** backend: VIP access right now (active, or past_due inside grace) */
+  hasVipAccess?: boolean;
+  /** backend: live subscription summary; past_due + inGrace = VIP still on until accessEndsAt */
+  subscription?: { status: string; currentPeriodEnd: string; accessEndsAt: string; inGrace: boolean } | null;
 }
 
-// This defines what we send when logging in
 export interface LoginCredentials {
-  identifier: string; // Can be email OR phone number
-  password: string; // User's password
+  identifier: string;
+  password: string;
 }
 
-// This defines what we send when registering
 export interface RegisterCredentials {
-  email?: string; // Email (optional, but need email OR phone)
-  phoneNumber?: string; // Phone (optional, but need email OR phone)
-  password: string; // Password (required)
+  email?: string;
+  phoneNumber?: string;
+  password: string;
 }
 
-// This defines what the backend sends back after login/register
 export interface AuthResponse {
-  accessToken: string; // JWT token
-  user: User; // User data
+  accessToken: string;
+  refreshToken: string;
+  /** access token lifetime in seconds */
+  expiresIn: number;
+  user: User;
 }
 
-// This defines what errors from the API look like
+export interface SessionInfo {
+  id: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string;
+  current: boolean;
+  /** backend: same as current ("This device") */
+  isCurrent?: boolean;
+  /** backend: friendly label derived from the user agent */
+  deviceLabel?: string;
+}
+
 export interface ApiError {
-  statusCode: number; // HTTP status code (400, 401, 500, etc.)
-  message: string | string[]; // Error message(s)
-  error: string; // Error type (like "Unauthorized")
+  statusCode: number;
+  message: string | string[];
+  error: string;
 }

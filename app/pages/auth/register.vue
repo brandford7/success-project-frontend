@@ -1,386 +1,76 @@
-<template>
-  <div>
-    <!-- Header -->
-    <h2 class="text-2xl font-bold text-gray-900 mb-2 text-center">
-      Create Your Account
-    </h2>
-    <p class="text-gray-600 text-center mb-6">
-      Join us and start getting expert tips
-    </p>
-
-    <!-- Error Alert -->
-    <div
-      v-if="authStore.error"
-      class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-4"
-    >
-      <p class="text-sm">{{ authStore.error }}</p>
-    </div>
-
-    <!-- Success Alert -->
-    <div
-      v-if="successMessage"
-      class="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg mb-4"
-    >
-      <p class="text-sm">{{ successMessage }}</p>
-    </div>
-
-    <!-- Register Form -->
-    <form @submit.prevent="handleRegister" class="space-y-4">
-      <!-- Registration Method Toggle -->
-      <div class="flex gap-2 p-1 bg-gray-100 rounded-lg mb-4">
-        <button
-          type="button"
-          @click="registrationType = 'email'"
-          :class="[
-            'flex-1 py-2 rounded-md font-medium transition-colors',
-            registrationType === 'email'
-              ? 'bg-white text-blue-600 shadow-sm'
-              : 'text-gray-600 hover:text-gray-900',
-          ]"
-        >
-          Email
-        </button>
-        <button
-          type="button"
-          @click="registrationType = 'phone'"
-          :class="[
-            'flex-1 py-2 rounded-md font-medium transition-colors',
-            registrationType === 'phone'
-              ? 'bg-white text-blue-600 shadow-sm'
-              : 'text-gray-600 hover:text-gray-900',
-          ]"
-        >
-          Phone
-        </button>
-      </div>
-
-      <!-- Email Input (shown when email is selected) -->
-      <div v-if="registrationType === 'email'">
-        <label class="label">Email Address</label>
-        <input
-          v-model="form.email"
-          @input="handleEmailInput"
-          type="email"
-          :class="['input', errors.email && 'input-error']"
-          placeholder="your@email.com"
-          :disabled="authStore.loading"
-        />
-        <p v-if="errors.email" class="error-message">
-          {{ errors.email }}
-        </p>
-      </div>
-
-      <!-- Phone Input (shown when phone is selected) -->
-      <div v-if="registrationType === 'phone'">
-        <label class="label">Phone Number</label>
-        <input
-          v-model="form.phoneNumber"
-          @input="handlePhoneInput"
-          type="tel"
-          :class="['input', errors.phoneNumber && 'input-error']"
-          placeholder="+233241234567 or 0241234567"
-          :disabled="authStore.loading"
-        />
-        <p v-if="errors.phoneNumber" class="error-message">
-          {{ errors.phoneNumber }}
-        </p>
-        <p class="text-xs text-gray-500 mt-1">
-          Ghana: +233 or 0 | Nigeria: +234 or 0
-        </p>
-      </div>
-
-      <!-- Password Input -->
-      <div>
-        <label class="label">Password</label>
-        <input
-          v-model="form.password"
-          @input="handlePasswordInput"
-          :type="showPassword ? 'text' : 'password'"
-          :class="['input', errors.password && 'input-error']"
-          placeholder="Create a strong password"
-          :disabled="authStore.loading"
-        />
-        <p v-if="errors.password" class="error-message">
-          {{ errors.password }}
-        </p>
-
-        <!-- Password Requirements -->
-        <div class="mt-2 space-y-1">
-          <p class="text-xs text-gray-600">Password must contain:</p>
-          <div class="flex flex-wrap gap-2 text-xs">
-            <span
-              :class="
-                passwordValidation.minLength
-                  ? 'text-green-600'
-                  : 'text-gray-400'
-              "
-            >
-              ✓ 8+ characters
-            </span>
-            <span
-              :class="
-                passwordValidation.hasUpper ? 'text-green-600' : 'text-gray-400'
-              "
-            >
-              ✓ Uppercase
-            </span>
-            <span
-              :class="
-                passwordValidation.hasLower ? 'text-green-600' : 'text-gray-400'
-              "
-            >
-              ✓ Lowercase
-            </span>
-            <span
-              :class="
-                passwordValidation.hasNumber
-                  ? 'text-green-600'
-                  : 'text-gray-400'
-              "
-            >
-              ✓ Number/Special
-            </span>
-          </div>
-        </div>
-
-        <!-- Show/Hide Password Toggle -->
-        <button
-          type="button"
-          @click="showPassword = !showPassword"
-          class="text-sm text-blue-600 hover:text-blue-700 mt-2"
-        >
-          {{ showPassword ? "Hide" : "Show" }} password
-        </button>
-      </div>
-
-      <!-- Confirm Password Input -->
-      <div>
-        <label class="label">Confirm Password</label>
-        <input
-          v-model="form.confirmPassword"
-          @input="handleConfirmPasswordInput"
-          :type="showPassword ? 'text' : 'password'"
-          :class="['input', errors.confirmPassword && 'input-error']"
-          placeholder="Re-enter your password"
-          :disabled="authStore.loading"
-        />
-        <p v-if="errors.confirmPassword" class="error-message">
-          {{ errors.confirmPassword }}
-        </p>
-      </div>
-
-      <!-- Submit Button -->
-      <button
-        type="submit"
-        :disabled="authStore.loading"
-        class="w-full bg-blue-600 text-white px-4 py-2.5 rounded-lg hover:bg-blue-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed font-medium"
-      >
-        <span v-if="!authStore.loading">Create Account</span>
-        <span v-else class="flex items-center justify-center">
-          <svg class="animate-spin h-5 w-5 mr-2" viewBox="0 0 24 24">
-            <circle
-              class="opacity-25"
-              cx="12"
-              cy="12"
-              r="10"
-              stroke="currentColor"
-              stroke-width="4"
-              fill="none"
-            ></circle>
-            <path
-              class="opacity-75"
-              fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-            ></path>
-          </svg>
-          Creating account...
-        </span>
-      </button>
-    </form>
-
-    <!-- Login Link -->
-    <p class="text-center text-sm text-gray-600 mt-6">
-      Already have an account?
-      <NuxtLink
-        to="/auth/login"
-        class="text-blue-600 hover:underline font-medium"
-      >
-        Login here
-      </NuxtLink>
-    </p>
-  </div>
-</template>
-
 <script setup lang="ts">
 import * as yup from "yup";
+import { toast } from "@hoppscotch/vue-sonner";
 
-definePageMeta({
-  layout: "auth",
-  middleware: "guest",
-});
+definePageMeta({ layout: "auth", middleware: "guest" });
+useGuestRedirect();
+useSeoMeta({ title: "Create account", description: "Create a free Success Secrets Bet account to make predictions and climb the leaderboard.", robots: "noindex" });
 
-const authStore = useAuthStore();
-const router = useRouter();
+const auth = useAuthStore();
+const mode = ref<"email" | "phone">("email");
+const form = reactive({ email: "", phoneNumber: "", password: "", confirm: "", age: false });
 
-// Form state
-const registrationType = ref<"email" | "phone">("email");
-const form = reactive({
-  email: "",
-  phoneNumber: "",
-  password: "",
-  confirmPassword: "",
-});
+const schema = computed(() =>
+  yup.object({
+    email: mode.value === "email" ? yup.string().trim().required("Email is required").email("Enter a valid email") : yup.string(),
+    phoneNumber: mode.value === "phone" ? yup.string().trim().required("Phone number is required").matches(/^0?[0-9\s-]{9,11}$/, "Enter your number without the country code, e.g. 24 123 4567") : yup.string(),
+    password: passwordRule(yup),
+    confirm: yup.string().oneOf([yup.ref("password")], "Passwords do not match"),
+    age: yup.boolean().oneOf([true], "You must confirm you are 18 or older"),
+  }),
+);
+const formError = ref("");
+const errors = reactive<Record<string, string>>({});
 
-// Error state
-const errors = reactive({
-  email: "",
-  phoneNumber: "",
-  password: "",
-  confirmPassword: "",
-});
-
-// UI state
-const showPassword = ref(false);
-const successMessage = ref("");
-
-// Password validation (real-time)
-const passwordValidation = computed(() => ({
-  minLength: form.password.length >= 8,
-  hasUpper: /[A-Z]/.test(form.password),
-  hasLower: /[a-z]/.test(form.password),
-  hasNumber: /[\d\W]/.test(form.password),
-}));
-
-// Validation schema for email registration
-const emailRegisterSchema = yup.object({
-  email: yup
-    .string()
-    .required("Email is required")
-    .email("Must be a valid email address"),
-  password: yup
-    .string()
-    .required("Password is required")
-    .min(8, "Password must be at least 8 characters")
-    .matches(
-      /^(?=.*[a-z])(?=.*[A-Z])(?=.*[\d\W])/,
-      "Password must contain uppercase, lowercase, and number/special character",
-    ),
-  confirmPassword: yup
-    .string()
-    .required("Please confirm your password")
-    .oneOf([yup.ref("password")], "Passwords must match"),
-});
-
-// Validation schema for phone registration
-const phoneRegisterSchema = yup.object({
-  phoneNumber: yup
-    .string()
-    .required("Phone number is required")
-    .matches(
-      /^(\+?233|0)[2-5]\d{8}$|^(\+?234|0)[7-9]\d{9}$/,
-      "Must be a valid Ghana or Nigeria phone number",
-    ),
-  password: yup
-    .string()
-    .required("Password is required")
-    .min(8, "Password must be at least 8 characters")
-    .matches(
-      /^(?=.*[a-z])(?=.*[A-Z])(?=.*[\d\W])/,
-      "Password must contain uppercase, lowercase, and number/special character",
-    ),
-  confirmPassword: yup
-    .string()
-    .required("Please confirm your password")
-    .oneOf([yup.ref("password")], "Passwords must match"),
-});
-
-// Handle form submission
-const handleRegister = async () => {
-  // Clear previous errors
-  errors.email = "";
-  errors.phoneNumber = "";
-  errors.password = "";
-  errors.confirmPassword = "";
-  authStore.clearError();
-  successMessage.value = "";
-
+async function submit() {
+  formError.value = "";
+  Object.keys(errors).forEach((k) => delete errors[k]);
   try {
-    // Choose schema based on registration type
-    const schema =
-      registrationType.value === "email"
-        ? emailRegisterSchema
-        : phoneRegisterSchema;
-
-    // Validate form
-    await schema.validate(form, { abortEarly: false });
-
-    // Prepare credentials
-    const credentials: any = {
-      password: form.password,
-    };
-
-    if (registrationType.value === "email") {
-      credentials.email = form.email;
-    } else {
-      credentials.phoneNumber = form.phoneNumber;
-    }
-
-    // Call register API
-    await authStore.register(credentials);
-
-    // Show success message
-    successMessage.value = "Account created successfully! Redirecting...";
-
-    // Redirect to home page after 1.5 seconds
-    setTimeout(() => {
-      router.push("/");
-    }, 1500);
-  } catch (error: any) {
-    // Handle validation errors
-    if (error.name === "ValidationError") {
-      error.inner.forEach((err: any) => {
-        if (err.path === "email") {
-          errors.email = err.message;
-        } else if (err.path === "phoneNumber") {
-          errors.phoneNumber = err.message;
-        } else if (err.path === "password") {
-          errors.password = err.message;
-        } else if (err.path === "confirmPassword") {
-          errors.confirmPassword = err.message;
-        }
-      });
-    }
-    // API errors are handled by the store
+    await schema.value.validate(form, { abortEarly: false });
+  } catch (e: any) {
+    for (const err of e.inner ?? []) if (err.path && !errors[err.path]) errors[err.path] = err.message;
+    return;
   }
-};
-
-// Input handlers to clear errors
-const handleEmailInput = () => {
-  errors.email = "";
-  authStore.clearError();
-};
-
-const handlePhoneInput = () => {
-  errors.phoneNumber = "";
-  authStore.clearError();
-};
-
-const handlePasswordInput = () => {
-  errors.password = "";
-  authStore.clearError();
-};
-
-const handleConfirmPasswordInput = () => {
-  errors.confirmPassword = "";
-  authStore.clearError();
-};
-
-// Clear form when switching registration type
-watch(registrationType, () => {
-  form.email = "";
-  form.phoneNumber = "";
-  errors.email = "";
-  errors.phoneNumber = "";
-  authStore.clearError();
-});
+  try {
+    // strict backend DTO: send only email OR phoneNumber, plus password
+    await auth.register(
+      mode.value === "email" ? { email: form.email.trim(), password: form.password } : { phoneNumber: "+233" + form.phoneNumber.replace(/[\s-]/g, "").replace(/^0/, ""), password: form.password },
+    );
+    toast.success("Account created");
+    await navigateTo(mode.value === "email" ? "/profile?verify=1" : "/dashboard");
+  } catch {
+    formError.value = auth.error || "Registration failed";
+  }
+}
 </script>
+
+<template>
+  <div>
+    <h1 class="text-center text-2xl font-extrabold">Create your account</h1>
+    <p class="mt-1 text-center text-sm text-muted">Free to join. Make predictions, earn XP, climb the ranks.</p>
+    <div class="seg-group mt-5 grid-cols-2" role="radiogroup" aria-label="Sign up with">
+      <button type="button" role="radio" class="seg" :aria-checked="mode === 'email'" @click="mode = 'email'">Email</button>
+      <button type="button" role="radio" class="seg" :aria-checked="mode === 'phone'" @click="mode = 'phone'">Phone</button>
+    </div>
+    <form class="mt-4 space-y-4" novalidate @submit.prevent="submit">
+      <div v-if="formError" role="alert" class="rounded-lg bg-lost-soft p-3 text-sm text-lost">{{ formError }}</div>
+      <UiFormField v-if="mode === 'email'" v-model="form.email" label="Email" type="email" autocomplete="email" inputmode="email" :error="errors.email" required />
+      <div v-else>
+        <label for="phone" class="label">Phone number<span class="text-lost" aria-hidden="true"> *</span></label>
+        <div class="flex items-stretch overflow-hidden rounded-lg border border-line-strong bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/40" :class="errors.phoneNumber ? 'border-lost' : ''">
+          <span class="flex items-center border-r border-line bg-surface2 px-3 font-semibold tabular-nums text-muted" aria-hidden="true">+233</span>
+          <input id="phone" v-model="form.phoneNumber" type="tel" inputmode="tel" autocomplete="tel-national" class="min-h-tap w-full bg-transparent px-3 text-base text-fg focus:outline-none" placeholder="24 123 4567" :aria-invalid="errors.phoneNumber ? 'true' : undefined" :aria-describedby="errors.phoneNumber ? 'phone-err' : undefined" required />
+        </div>
+        <p v-if="errors.phoneNumber" id="phone-err" class="error-message" role="alert">{{ errors.phoneNumber }}</p>
+      </div>
+      <UiPasswordField v-model="form.password" required label="Password" autocomplete="new-password" strength hint="8-72 characters with upper and lower case plus a number or symbol." :error="errors.password" />
+      <UiPasswordField v-model="form.confirm" required label="Confirm password" autocomplete="new-password" :error="errors.confirm" />
+      <div>
+        <label class="flex min-h-tap items-start gap-3 text-sm"><input v-model="form.age" type="checkbox" class="mt-1 h-5 w-5" :aria-invalid="errors.age ? 'true' : undefined" /><span>I am 18 or older and accept the <NuxtLink to="/terms" class="underline">Terms</NuxtLink> and <NuxtLink to="/privacy" class="underline">Privacy Policy</NuxtLink>.</span></label>
+        <p v-if="errors.age" class="error-message" role="alert">{{ errors.age }}</p>
+      </div>
+      <UiButton type="submit" block size="lg" :loading="auth.loading">Create account</UiButton>
+    </form>
+    <p class="mt-5 text-center text-sm text-muted">Already registered? <NuxtLink to="/auth/login" class="font-semibold text-primary underline-offset-2 hover:underline">Sign in</NuxtLink></p>
+  </div>
+</template>

@@ -1,0 +1,104 @@
+import type { Plan, Subscription, Transaction, Paginated, PaymentVerifyResponse, InitializePaymentResponse } from "~/types/billing";
+import type { MyStats, Streaks, Badge, LeaderboardResponse, LeaderboardPeriod, Prediction, PredictedOutcome } from "~/types/gamification";
+import type { SessionInfo, User } from "~/types/auth";
+import type { NotificationPreferences, PushDevice } from "~/types/notifications";
+import type { PaginatedTipsResponse, QueryTipsDto, Tip, TipStatistics } from "~/types/tip";
+
+/** Thin, typed wrappers around the backend. Pages/components never build URLs themselves. */
+export function useApiServices() {
+  const { $api } = useNuxtApp();
+
+  return {
+    tips: {
+      list: (q: QueryTipsDto = {}, signal?: AbortSignal) => $api.get<PaginatedTipsResponse>("/tips", { params: q, signal }).then((r) => r.data),
+      vip: (q: QueryTipsDto = {}, signal?: AbortSignal) => $api.get<PaginatedTipsResponse>("/tips/vip", { params: q, signal }).then((r) => r.data),
+      /** settled-tip counts and the latest settled tips, in one call: { won, lost, void, total, recent[] } */
+      record: (q: { access: "free" | "all"; limit?: number }) => $api.get<unknown>("/tips/record", { params: q }).then((r) => r.data),
+      /** leagues with counts and tips per day for a filter set (shape normalised by utils/tipFilters normalizeFacets) */
+      facets: (q: QueryTipsDto = {}, signal?: AbortSignal) => $api.get<unknown>("/tips/facets", { params: q, signal }).then((r) => r.data),
+      get: (id: string) => $api.get<Tip>(`/tips/${id}`).then((r) => r.data),
+      stats: () => $api.get<TipStatistics>("/tips/statistics").then((r) => r.data),
+    },
+    leagues: {
+      popular: (limit = 10) => $api.get<{ name: string; country?: string }[]>("/leagues/popular", { params: { limit } }).then((r) => r.data),
+    },
+    auth: {
+      verifyEmail: (token: string) => $api.post<{ message: string }>("/auth/verify-email", { token }, { skipAuthRefresh: true }).then((r) => r.data),
+      resendVerification: () => $api.post<{ message: string }>("/auth/resend-verification").then((r) => r.data),
+      sessions: () => $api.get<SessionInfo[]>("/auth/sessions").then((r) => r.data),
+      revokeSession: (id: string) => $api.delete(`/auth/sessions/${id}`),
+      logoutAll: () => $api.post<{ message: string }>("/auth/logout-all"),
+      changePassword: (currentPassword: string, newPassword: string) => $api.post<{ message: string }>("/auth/change-password", { currentPassword, newPassword }),
+      me: () => $api.get<User>("/users/me").then((r) => r.data),
+    },
+    billing: {
+      plans: () => $api.get<Plan[]>("/subscriptions/plans").then((r) => r.data),
+      mySubscription: () => $api.get<Subscription | null>("/subscriptions/me").then((r) => r.data || null),
+      transactions: (page = 1, limit = 10) => $api.get<Paginated<Transaction>>("/subscriptions/me/transactions", { params: { page, limit } }).then((r) => r.data),
+      cancel: () => $api.post<Subscription>("/subscriptions/me/cancel").then((r) => r.data),
+      reactivate: () => $api.post<Subscription>("/subscriptions/me/reactivate").then((r) => r.data),
+      config: () => $api.get("/payments/config").then((r) => r.data),
+      initialize: (planCode: string, gateway: "paystack" | "kora" | "crypto") =>
+        $api.post<InitializePaymentResponse>("/payments/initialize", { planCode, gateway }, { retryConflict: true }).then((r) => r.data),
+      verify: (reference: string, gateway: string) => $api.get<PaymentVerifyResponse>("/payments/verify", { params: { reference, gateway } }).then((r) => r.data),
+    },
+    gamification: {
+      stats: () => $api.get<MyStats>("/gamification/me/stats").then((r) => r.data),
+      myBadges: () => $api.get<Badge[]>("/gamification/me/badges").then((r) => r.data),
+      streaks: () => $api.get<Streaks>("/gamification/me/streaks").then((r) => r.data),
+      checkIn: () => $api.post("/gamification/me/check-in").then((r) => r.data),
+      predict: (body: { tipId: string; predictedOutcome: PredictedOutcome; predictedHomeScore?: number; predictedAwayScore?: number }) =>
+        $api.post<Prediction>("/gamification/predictions", body).then((r) => r.data),
+      predictions: (page = 1, limit = 20, status?: string) =>
+        $api.get<Paginated<Prediction>>("/gamification/predictions", { params: { page, limit, ...(status ? { status } : {}) } }).then((r) => r.data),
+      badges: () => $api.get<Badge[]>("/gamification/badges").then((r) => r.data),
+      leaderboard: (period: LeaderboardPeriod, page = 1, limit = 20) =>
+        $api.get<LeaderboardResponse>("/gamification/leaderboard", { params: { period, page, limit } }).then((r) => r.data),
+    },
+    notifications: {
+      config: () => $api.get<{ enabled: boolean; publicKey: string | null }>("/notifications/config").then((r) => r.data),
+      subscribe: (body: { endpoint: string; expirationTime?: number; keys: { p256dh: string; auth: string } }) => $api.post("/notifications/subscribe", body).then((r) => r.data),
+      unsubscribe: (endpoint: string) => $api.delete("/notifications/subscribe", { data: { endpoint } }),
+      devices: () => $api.get<PushDevice[]>("/notifications/subscriptions").then((r) => r.data),
+      preferences: () => $api.get<NotificationPreferences>("/notifications/preferences").then((r) => r.data),
+      putPreferences: (p: Partial<NotificationPreferences>) => $api.put<NotificationPreferences>("/notifications/preferences", p).then((r) => r.data),
+      test: () => $api.post<{ devices: number; delivered: number }>("/notifications/test").then((r) => r.data),
+    },
+    /** Admin posting tools (admin only). */
+    adminTips: {
+      /** server parse of quick-post lines (max 50); never saves */
+      parse: (text: string, opts: { defaultLeague?: string; defaultIsVip?: boolean; acceptNewNames?: boolean } = {}) =>
+        $api.post<{ drafts: any[] }>("/admin/tips/parse", { text, ...opts }).then((r) => r.data),
+      /** up to 50 tips in one request; the same idempotencyKey returns the first result (replayed); 409 = already submitting */
+      bulkCreate: (tips: unknown[], idempotencyKey: string, partial = true) =>
+        $api.post<{ idempotencyKey: string; created: number | unknown[]; replayed?: boolean; results: { index: number; ok: boolean; id?: string; errors?: unknown[] }[] }>(
+          "/admin/tips/bulk", { idempotencyKey, partial, tips }, { headers: { "Idempotency-Key": idempotencyKey } }).then((r) => r.data),
+      create: (tip: unknown) => $api.post<Tip>("/tips", tip).then((r) => r.data),
+      /** our own history: { type, items: [{ value, uses, lastUsedAt, league?, country?, category? }] } */
+      autocomplete: (type: "team" | "league" | "pick", q: string, limit = 8) =>
+        $api.get<unknown>("/admin/autocomplete", { params: { type, q, limit } }).then((r) => r.data),
+      /** a draft copy of a tip with kickoffTime null (not saved) */
+      duplicate: (id: string) => $api.post<any>(`/admin/tips/${id}/duplicate`).then((r) => r.data),
+      /** move or cancel a schedule: null = publish now → { id, publishAt, scheduled } */
+      setSchedule: (id: string, publishAt: string | null) => $api.patch<{ id: string; publishAt: string | null; scheduled: boolean }>(`/admin/tips/${id}/schedule`, { publishAt }).then((r) => r.data),
+      /** settle many: dryRun returns suggestedStatus per row; a real run needs a confirmed status on every row */
+      settleBulk: (rows: { tipId: string; homeScore: number; awayScore: number; status?: string; resultNotes?: string }[], dryRun = false) =>
+        $api.post<{ dryRun: boolean; results: { tipId: string; ok: boolean; suggestedStatus?: string | null; status?: string; alreadySettled?: boolean; error?: string }[] }>("/admin/tips/settle-bulk", { dryRun, rows }).then((r) => r.data),
+      settleOne: (id: string, body: { status: string; homeScore?: number; awayScore?: number; resultNotes?: string }) =>
+        $api.patch<Tip>(`/tips/${id}/status`, body).then((r) => r.data),
+    },
+    admin: {
+      grantSubscription: (userId: string, planId: string, note?: string) =>
+        $api.post<Subscription>(`/subscriptions/${userId}/grant`, { planId, ...(note ? { note } : {}) }).then((r) => r.data),
+      revokeSubscription: (userId: string, note?: string) => $api.delete(`/subscriptions/${userId}/revoke`, { data: note ? { note } : {} }),
+      /** one user with roles and subscription { status, currentPeriodEnd, accessEndsAt, inGrace, planName } | null */
+      user: (id: string) => $api.get<any>(`/users/${id}`).then((r) => r.data),
+      searchUsers: (q: string) => $api.get<any[]>("/users/search", { params: { q } }).then((r) => r.data),
+      auditTrail: (userId: string) => $api.get<any[]>(`/subscriptions/${userId}/audit-trail`).then((r) => r.data),
+    },
+  };
+}
+
+export function errMsg(e: any, fallback = "Something went wrong"): string {
+  return apiMessage(e, fallback);
+}

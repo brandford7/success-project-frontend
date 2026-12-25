@@ -1,34 +1,18 @@
 <template>
-  <div
-    class="min-h-screen bg-gradient-to-br from-blue-50 via-white to-blue-50 flex items-center justify-center px-4 py-12"
-  >
-    <div class="max-w-md w-full">
-      <!-- Logo and Title -->
-      <div class="text-center mb-8">
-        <NuxtLink to="/" class="inline-block">
-          <h1 class="text-5xl font-bold text-blue-700 mb-2">
-            ⚽ Success Secrets Bet
-          </h1>
+  <div class="flex min-h-dvh flex-col">
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-on">Skip to content</a>
+    <div class="pitch-bg">
+      <div class="mx-auto flex max-w-md items-center justify-between px-4 py-4">
+        <NuxtLink to="/" class="flex items-center gap-2 rounded-md font-display text-lg font-extrabold">
+          <UiBrandMark :size="36" />
+          Success Secrets Bet
         </NuxtLink>
-        <p class="text-gray-600 text-lg">
-          Expert predictions for your winning edge
-        </p>
+        <span class="badge-18" title="18+ only">18+</span>
       </div>
-
-      <!-- Auth Form Card -->
-      <div class="bg-white rounded-2xl shadow-xl p-8">
-        <slot/>
-      </div>
-
-      <!-- Back to Home Link -->
-      <div class="text-center mt-6">
-        <NuxtLink
-          to="/"
-          class="text-sm text-gray-600 hover:text-blue-600 transition-colors"
-        >
-          ← Back to Home
-        </NuxtLink>
-      </div>
+    </div>
+    <div class="mx-auto w-full max-w-md flex-1 px-4 py-8">
+      <main id="main" tabindex="-1" class="card card-pad sm:p-8"><slot /></main>
+      <p class="mt-6 text-center text-sm text-muted">18+ only. Tips are opinions and can lose. Play responsibly. <NuxtLink to="/terms" class="underline">Terms</NuxtLink>, <NuxtLink to="/privacy" class="underline">Privacy</NuxtLink></p>
     </div>
   </div>
 </template>

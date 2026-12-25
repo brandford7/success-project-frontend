@@ -18,11 +18,11 @@ export interface Tip {
   status: TipStatus;
   resultNotes: string | null;
   isVip: boolean;
-  createdBy: {
-    id: string;
-    email: string | null;
-    phoneNumber: string | null;
-  };
+  homeScore?: number | null;
+  awayScore?: number | null;
+  /** admin only: when a scheduled tip becomes public (null / absent = published) */
+  publishAt?: string | null;
+  createdBy: { id: string };
   createdAt: string;
   updatedAt: string;
 }
@@ -53,6 +53,8 @@ export interface UpdateTipDto {
 }
 
 export interface QueryTipsDto {
+  /** upcoming = pending, soonest first; results = won/lost/void, newest first */
+  view?: "upcoming" | "results";
   status?: TipStatus;
   page?: number;
   limit?: number;
@@ -61,10 +63,17 @@ export interface QueryTipsDto {
   country?: string;
   startDate?: string;
   endDate?: string;
+  /** team / match text search, 2-60 characters */
+  search?: string;
 }
 
 export interface PaginatedTipsResponse {
   data: Tip[];
+  /**
+   * OPTIONAL, not provided by the backend today. If the API ever returns locked VIP "teasers"
+   * (match + league + kickoffTime, WITHOUT pick/odds/reasoning) the tips list renders them as locked cards.
+   */
+  teasers?: Pick<Tip, "id" | "match" | "league" | "kickoffTime" | "status">[];
   meta: {
     total: number;
     page: number;

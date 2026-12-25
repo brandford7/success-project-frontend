@@ -1,304 +1,105 @@
-<template>
-  <div class="max-w-7xl mx-auto px-4 py-8">
-    <div class="mb-8 flex justify-between items-end">
-      <div>
-        <h1 class="text-4xl font-bold text-gray-900 mb-2">Betting Tips</h1>
-        <p class="text-gray-600">
-          Expert predictions and analysis for upcoming matches
-        </p>
-      </div>
-      <NuxtLink
-        v-if="authStore.isAdmin"
-        to="/admin/tips/create"
-        class="bg-blue-600 text-white px-5 py-2.5 rounded-lg hover:bg-blue-700 transition-colors font-semibold flex items-center shadow-sm"
-      >
-        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-        </svg>
-        Create New Tip
-      </NuxtLink>
-    </div>
-
-    <div
-      v-if="!authStore.isVip && !authStore.isAdmin"
-      class="bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl p-6 mb-6 shadow-lg"
-    >
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-xl font-bold mb-1">Unlock VIP Tips</h3>
-          <p class="text-blue-100">
-            Get access to premium tips with detailed analysis
-          </p>
-        </div>
-        <NuxtLink
-          to="/vip/pricing"
-          class="bg-white text-blue-600 px-6 py-3 rounded-lg hover:bg-gray-100 transition-colors font-semibold"
-        >
-          Upgrade to VIP
-        </NuxtLink>
-      </div>
-    </div>
-
-    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 mb-8">
-      <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
-        <div>
-          <label class="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Date Range</label>
-          <select v-model="dateFilter" @change="handleDateChange" class="input w-full">
-            <option value="today">Today</option>
-            <option value="tomorrow">Tomorrow</option>
-            <option value="this_week">This Week</option>
-            <option value="custom">Custom Range</option>
-            <option value="all">All Dates</option>
-          </select>
-        </div>
-
-        <div v-if="dateFilter === 'custom'" class="md:col-span-2 grid grid-cols-2 gap-2">
-          <div>
-            <label class="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Start</label>
-            <input v-model="customStartDate" type="date" @change="handleCustomDateChange" class="input w-full" />
-          </div>
-          <div>
-            <label class="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">End</label>
-            <input v-model="customEndDate" type="date" @change="handleCustomDateChange" class="input w-full" />
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-black uppercase tracking-widest text-gray-400 mb-2">Status</label>
-          <select v-model="filters.status" class="input w-full">
-            <option :value="undefined">All Status</option>
-            <option value="pending">Pending</option>
-            <option value="won">Won</option>
-            <option value="lost">Lost</option>
-            <option value="void">Void</option>
-          </select>
-        </div>
-
-        <div>
-          <LeagueAutocomplete v-model="filters.league!" label="League" placeholder="Search league..." />
-        </div>
-
-        <div class="flex items-end">
-          <button
-            @click="applyFilters"
-            class="w-full bg-gray-900 text-white px-4 py-2.5 rounded-lg hover:bg-black transition-all font-bold uppercase text-xs tracking-widest"
-          >
-            Apply Filters
-          </button>
-        </div>
-      </div>
-
-      <div v-if="activeFilters.length > 0" class="mt-5 pt-4 border-t border-gray-50 flex flex-wrap gap-2 items-center">
-        <span class="text-xs font-bold text-gray-400 uppercase tracking-tight">Active:</span>
-        <button
-          v-for="filter in activeFilters"
-          :key="filter.key"
-          @click="clearFilter(filter.key)"
-          class="inline-flex items-center gap-1 bg-blue-50 text-blue-700 px-3 py-1 rounded-full text-xs font-bold hover:bg-blue-100 transition-colors"
-        >
-          {{ filter.label }}: {{ filter.value }}
-          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-        <button @click="clearAllFilters" class="text-xs text-red-500 hover:underline font-bold ml-2">Clear All</button>
-      </div>
-    </div>
-
-    <div v-if="tipsStore.loading" class="text-center py-20">
-      <div class="animate-spin h-10 w-10 border-4 border-blue-600 border-t-transparent rounded-full mx-auto mb-4"></div>
-      <p class="text-gray-500 font-medium tracking-wide">Fetching latest tips...</p>
-    </div>
-
-    <div v-else-if="tipsStore.tips.length === 0" class="text-center py-20 bg-white rounded-xl shadow-sm border border-dashed border-gray-200">
-      <p class="text-gray-400 mb-2 font-bold">No matches found matching your criteria.</p>
-      <button @click="clearAllFilters" class="text-blue-600 font-bold hover:underline">Reset Filters</button>
-    </div>
-
-    <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-10">
-      <TipCard
-        v-for="tip in tipsStore.tips"
-        :key="tip.id"
-        :tip="tip"
-        :show-admin-actions="authStore.isAdmin"
-        @edit="handleEdit"
-        @delete="handleDelete"
-        @quick-status="handleQuickStatus"
-      />
-    </div>
-
-    <div v-if="tipsStore.pagination.totalPages > 1" class="flex justify-center items-center gap-4 mt-12">
-      <button
-        @click="goToPage(tipsStore.pagination.page - 1)"
-        :disabled="tipsStore.pagination.page === 1"
-        class="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-      >
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-        </svg>
-      </button>
-
-      <span class="text-sm font-black text-gray-900 bg-white px-4 py-2 rounded-lg border border-gray-100 shadow-sm">
-        {{ tipsStore.pagination.page }} <span class="text-gray-300 mx-1">/</span> {{ tipsStore.pagination.totalPages }}
-      </span>
-
-      <button
-        @click="goToPage(tipsStore.pagination.page + 1)"
-        :disabled="tipsStore.pagination.page === tipsStore.pagination.totalPages"
-        class="p-2 rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-      >
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-        </svg>
-      </button>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
-import type { QueryTipsDto, Tip } from "@/types/tip";
-import TipCard from "~/components/tips/TipCard.vue";
-import LeagueAutocomplete from "~/components/tips/LeagueAutocomplete.vue";
+import type { Tip } from "~/types/tip";
+import { nearestDayWithTips, dayLong, dayLabel } from "~/utils/tipFilters";
 
-definePageMeta({
-  layout: "default",
+const config = useRuntimeConfig();
+const auth = useAuthStore();
+const api = useApiServices();
+const route = useRoute();
+
+useSeoMeta({
+  title: "Football tips and predictions",
+  description: "Today’s football tips with odds, kickoff times and a public record of every result. Free tips for everyone, premium picks for VIP members.",
+  ogTitle: "Football tips and predictions | Success Secrets Bet",
 });
 
-const tipsStore = useTipsStore();
-const authStore = useAuthStore();
-
-// UI State
-const dateFilter = ref("today");
-const customStartDate = ref("");
-const customEndDate = ref("");
-
-const filters = reactive<QueryTipsDto>({
-  status: undefined,
-  league: "",
-  limit: 20,
-  page: 1,
+// Filters live in the URL (shareable, back button works); see composables/useTipBrowser and utils/tipFilters.
+const b = useTipBrowser({ key: "tips-list" });
+const { filters, tips, total, data, pending, refreshing, error, refresh, more, hasMore, loadingMore, lockedVip, dayCounts, countsKnown, leagueCountsKnown, leagues, days, teasers, now } = b;
+const nearest = computed(() => (dayCounts.value ? nearestDayWithTips(filters.value, dayCounts.value, now) : null));
+const otherFilters = computed(() => !!(filters.value.league || filters.value.access || filters.value.result));
+const emptyTitle = computed(() => {
+  const f = filters.value;
+  if (f.q) return `No tips match “${f.q}”`;
+  if (f.day) return `No ${f.tab === "upcoming" ? "tips" : "results"} on ${dayLong(f.day)}`;
+  return f.tab === "upcoming" ? "No upcoming tips match these filters" : "No results match these filters";
+});
+const emptyText = computed(() => {
+  const f = filters.value;
+  if (f.q) return "Check the spelling, or search for the other team.";
+  if (!otherFilters.value && !f.day) return f.tab === "upcoming" ? "New tips are posted before kickoff." : "Settled tips appear here after full time.";
+  return nearest.value ? `The nearest day with tips is ${dayLong(nearest.value)}.` : "Try another day or clear the filters.";
 });
 
-// Computed active filters for the tag display
-const activeFilters = computed(() => {
-  const active: { key: string; label: string; value: any }[] = [];
-  if (filters.status) active.push({ key: "status", label: "Status", value: filters.status });
-  if (filters.league) active.push({ key: "league", label: "League", value: filters.league });
-  if (dateFilter.value !== "all") {
-    active.push({ 
-      key: "date", 
-      label: "Date", 
-      value: dateFilter.value === "custom" ? "Custom Range" : dateFilter.value.replace("_", " ") 
-    });
+// predictions + auth-aware refetch (SSR renders the public free tier; VIP content needs the token)
+const predicted = ref<Set<string>>(new Set());
+const modalTip = ref<Tip | null>(null);
+onMounted(async () => {
+  auth.hydrate();
+  if (!auth.isAuthenticated) return;
+  if (await auth.ensureToken()) {
+    refresh();
+    try { predicted.value = new Set((await api.gamification.predictions(1, 100)).data.map((p) => p.tipId)); } catch {}
   }
-  return active;
 });
+function startPredict(t: Tip) {
+  if (!auth.isAuthenticated) return navigateTo({ path: "/auth/login", query: { redirect: route.fullPath } });
+  modalTip.value = t;
+}
+const markPredicted = (id: string) => predicted.value.add(id);
 
-onMounted(() => {
-  applyFilters();
-});
-
-// --- Logic Methods ---
-
-const getDateRange = () => {
-  const now = new Date();
-  let startDate: string | undefined;
-  let endDate: string | undefined;
-
-  switch (dateFilter.value) {
-    case "today":
-      startDate = new Date(now.setHours(0, 0, 0, 0)).toISOString();
-      endDate = new Date(now.setHours(23, 59, 59, 999)).toISOString();
-      break;
-    case "tomorrow":
-      const tomorrow = new Date(now);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      startDate = new Date(tomorrow.setHours(0, 0, 0, 0)).toISOString();
-      endDate = new Date(tomorrow.setHours(23, 59, 59, 999)).toISOString();
-      break;
-    case "this_week":
-      const weekStart = new Date(now);
-      weekStart.setDate(now.getDate() - now.getDay());
-      startDate = new Date(weekStart.setHours(0, 0, 0, 0)).toISOString();
-      const weekEnd = new Date(weekStart);
-      weekEnd.setDate(weekStart.getDate() + 6);
-      endDate = new Date(weekEnd.setHours(23, 59, 59, 999)).toISOString();
-      break;
-    case "custom":
-      if (customStartDate.value) startDate = new Date(customStartDate.value).toISOString();
-      if (customEndDate.value) endDate = new Date(customEndDate.value).toISOString();
-      break;
-  }
-  return { startDate, endDate };
-};
-
-const applyFilters = () => {
-  const dateRange = getDateRange();
-  const query: QueryTipsDto = {
-    page: filters.page,
-    limit: filters.limit,
-    status: filters.status,
-    league: filters.league || undefined,
-    startDate: dateRange.startDate,
-    endDate: dateRange.endDate
-  };
-
-  tipsStore.fetchTips(query);
-};
-
-// --- Event Handlers ---
-
-const handleEdit = (tip: Tip) => {
-  navigateTo(`/admin/tips/${tip.id}/edit`);
-};
-
-const handleDelete = async (tip: Tip) => {
-  if (confirm(`Are you sure you want to delete the tip for ${tip.match}?`)) {
-    await tipsStore.deleteTip(tip.id);
-    applyFilters();
-  }
-};
-
-const handleQuickStatus = async (tipId: string, status: string) => {
-  try {
-    await tipsStore.updateTipStatus(tipId, status);
-  } catch (err) {
-    console.error("Quick status update failed", err);
-  }
-};
-
-const handleDateChange = () => {
-  if (dateFilter.value !== "custom") applyFilters();
-};
-
-const handleCustomDateChange = () => {
-  if (customStartDate.value && customEndDate.value) applyFilters();
-};
-
-const clearFilter = (key: string) => {
-  if (key === "status") filters.status = undefined;
-  else if (key === "league") filters.league = "";
-  else if (key === "date") {
-    dateFilter.value = "all";
-    customStartDate.value = "";
-    customEndDate.value = "";
-  }
-  applyFilters();
-};
-
-const clearAllFilters = () => {
-  filters.status = undefined;
-  filters.league = "";
-  filters.page = 1;
-  dateFilter.value = "all";
-  customStartDate.value = "";
-  customEndDate.value = "";
-  applyFilters();
-};
-
-const goToPage = (page: number) => {
-  filters.page = page;
-  applyFilters();
-  window.scrollTo({ top: 0, behavior: "smooth" });
-};
 </script>
+
+<template>
+  <!-- page root is not a div: sections below are measured as sections (Hallmark render tier) -->
+  <article>
+    <section class="pitch-bg" aria-label="Page header">
+      <div class="container-page py-5">
+        <h1 class="text-3xl font-extrabold sm:text-4xl">Football tips</h1>
+        <p class="hero-muted mt-1">Pre-match picks with odds. Every result stays on the record.</p>
+      </div>
+    </section>
+
+    <section class="container-page grid gap-8 py-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div class="min-w-0">
+        <TipsBrowseFilters :filters="filters" :days="days" :day-counts="dayCounts" :counts-known="countsKnown" :leagues="leagues" :league-counts-known="leagueCountsKnown" :total="lockedVip ? null : total" :refreshing="refreshing" :now="now" controls="tips-panel" @set="(p, m) => b.set(p, m)" @clear="b.clearAll()" @picker="b.setLeaguePicker" />
+
+        <div id="tips-panel" role="tabpanel" :aria-labelledby="`tab-${filters.tab}`" class="mt-4" :aria-busy="pending">
+          <template v-if="lockedVip">
+            <UiPaywall title="VIP tips are for members" text="Subscribe to see premium picks, odds and the reasoning behind each one." />
+          </template>
+          <div v-else-if="pending && !data"><div class="overflow-hidden rounded-card border border-line bg-surface"><div v-for="i in 6" :key="i" class="flex gap-3 border-t border-line px-4 py-3 first:border-t-0"><div class="skeleton h-8 w-12" /><div class="flex-1 space-y-2"><div class="skeleton h-4 w-2/3" /><div class="skeleton h-4 w-1/2" /></div></div></div></div>
+          <UiEmptyState v-else-if="error && !data" :title="isRateLimited(error) ? 'Too many requests' : 'The tips service did not answer'" :text="isRateLimited(error) ? rateLimitMessage(error) : 'Your session is safe. Check your connection and try again.'" icon="alert"><UiButton @click="refresh()">Retry</UiButton></UiEmptyState>
+          <UiEmptyState v-else-if="!tips.length" :title="emptyTitle" :text="emptyText" :icon="filters.q ? 'search' : 'calendarDays'">
+            <div class="flex flex-wrap gap-2">
+              <UiButton v-if="filters.q" variant="secondary" @click="b.set({ q: '' })">Clear search</UiButton>
+              <UiButton v-else-if="nearest && filters.day" variant="secondary" @click="b.set({ day: nearest })">See {{ dayLabel(nearest, now) }}</UiButton>
+              <UiButton v-if="filters.day && !filters.q" variant="ghost" @click="b.set({ day: '' })">{{ filters.tab === "upcoming" ? "All upcoming" : "All results" }}</UiButton>
+              <UiButton v-if="otherFilters" variant="ghost" @click="b.clearAll()">Clear filters</UiButton>
+            </div>
+          </UiEmptyState>
+          <div v-else class="transition-opacity" :class="refreshing ? 'opacity-60' : ''">
+            <TipsFixtureList :tips="tips" :order="filters.tab === 'upcoming' ? 'asc' : 'desc'" :day-level="2" :predicted="predicted" @predict="startPredict" />
+            <UiAdSlot v-if="config.public.adsenseTipsSlot" :unit="config.public.adsenseTipsSlot" class="mt-4" />
+          </div>
+          <div v-if="hasMore && tips.length && !lockedVip" class="mt-6 text-center"><UiButton variant="secondary" :loading="loadingMore" @click="more">Load more tips</UiButton></div>
+          <section v-if="teasers.length && !auth.hasActiveVip" class="mt-8" aria-labelledby="locked-h">
+            <h2 id="locked-h" class="flex items-center gap-2 font-display text-xl"><UiIcon name="lock" />VIP tips today</h2>
+            <TipsFixtureList class="mt-3" :group-by-day="false" :day-level="3" :tips="teasers.map((t) => ({ ...t, isVip: true, pick: '', odds: 0, category: '' }) as any)" />
+          </section>
+        </div>
+      </div>
+
+      <aside class="space-y-4 lg:sticky lg:top-20 lg:self-start" aria-label="Track record and VIP">
+        <div class="border-y border-line py-4"><TipsRecordPanel data-key="tips-record" /></div>
+        <div v-if="!auth.hasActiveVip" class="vip-scope rounded-card border p-4">
+          <p class="flex items-center gap-2 font-semibold"><UiIcon name="crown" :size="18" class="text-gold" />VIP picks, with reasoning</p>
+          <UiButton class="mt-3" variant="gold" to="/vip/pricing">See VIP plans</UiButton>
+        </div>
+        <p class="text-sm text-muted">Tips are opinions and can lose. 18+ only.</p>
+      </aside>
+    </section>
+
+    <LazyTipsPredictModal v-if="modalTip" :tip="modalTip" @close="modalTip = null" @done="markPredicted" />
+  </article>
+</template>

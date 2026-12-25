@@ -1,51 +1,19 @@
 <template>
   <div class="relative">
-    <label v-if="label" class="label text-xs font-bold uppercase tracking-widest text-gray-500 mb-1 block">
-      {{ label }}
-    </label>
-    
-    <input
-      v-model="inputValue"
-      @input="handleInput"
-      @focus="showSuggestions = true"
-      @blur="handleBlur"
-      type="text"
-      :placeholder="placeholder"
-      class="input w-full px-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all"
-      autocomplete="off"
-    />
-
-    <div
-      v-if="showSuggestions && (filteredPicks.length > 0 || (inputValue.length < 1 && popularPicks.length > 0))"
-      class="absolute z-20 w-full mt-1 bg-white border border-gray-200 rounded-xl shadow-xl max-h-64 overflow-y-auto"
-    >
-      <div v-if="inputValue.length < 1" class="px-4 py-2 bg-gray-50 text-[10px] font-black text-gray-400 uppercase tracking-tighter border-b">
-        Suggested Markets
-      </div>
-
-      <div
-        v-for="pick in (inputValue.length < 1 ? popularPicks : filteredPicks)"
-        :key="pick.id"
-        @mousedown.prevent="selectPick(pick)"
-        class="px-4 py-3 hover:bg-blue-50 cursor-pointer transition-colors border-b border-gray-50 last:border-0 group"
-      >
-        <div class="flex justify-between items-center">
-          <div>
-            <p class="font-bold text-gray-900 group-hover:text-blue-700 transition-colors">{{ pick.name }}</p>
-            <p class="text-[10px] uppercase font-medium text-gray-400">{{ pick.category }}</p>
-          </div>
-          <div class="text-right">
-            <span class="text-[9px] font-bold text-blue-500 bg-blue-50 px-2 py-0.5 rounded-full">
-              {{ pick.usageCount }} tips
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
+    <label v-if="label" :for="inputId" class="label">{{ label }}</label>
+    <input :id="inputId" v-model="inputValue" type="text" :placeholder="placeholder" class="input" autocomplete="off" role="combobox" :aria-expanded="showSuggestions" @input="handleInput" @focus="showSuggestions = true" @blur="handleBlur" />
+    <ul v-if="showSuggestions && (filteredPicks.length > 0 || (inputValue.length < 1 && popularPicks.length > 0))" class="card absolute z-20 mt-1 max-h-64 w-full overflow-y-auto p-1 shadow-pop" role="listbox">
+      <li v-if="inputValue.length < 1" class="px-3 py-1.5 text-xs font-semibold text-muted">Suggested markets</li>
+      <li v-for="pick in (inputValue.length < 1 ? popularPicks : filteredPicks)" :key="pick.id" role="option" class="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 hover:bg-surface2" @mousedown.prevent="selectPick(pick)">
+        <span><span class="block text-sm font-semibold">{{ pick.name }}</span><span class="block text-xs text-muted">{{ pick.category }}</span></span>
+        <span v-if="pick.usageCount > 0" class="text-xs tabular-nums text-muted">{{ pick.usageCount }} tips</span>
+      </li>
+    </ul>
   </div>
 </template>
 
 <script setup lang="ts">
+const inputId = useId();
 interface Pick {
   id: number
   name: string
@@ -67,27 +35,21 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits(['update:modelValue', 'update:category', 'pick-selected'])
 
 const inputValue = ref(props.modelValue)
+// the value can arrive later (duplicate, edit): keep the field in step
+watch(() => props.modelValue, (v) => { if (v !== inputValue.value) inputValue.value = v ?? '' })
 const showSuggestions = ref(false)
 const allPicks = ref<Pick[]>([])
 const popularPicks = ref<Pick[]>([])
 
-const filteredPicks = computed(() => {
-  if (!inputValue.value) return []
-  const query = inputValue.value.toLowerCase()
-  return allPicks.value.filter(p => 
-    p.name.toLowerCase().includes(query) || p.category.toLowerCase().includes(query)
-  ).slice(0, 8)
-})
+const filteredPicks = computed(() => rankPicks(allPicks.value, inputValue.value))
 
-// Core Logic: Autopopulate category based on the name
-watch([() => props.modelValue, allPicks], ([newName, picks]) => {
-  if (newName && picks.length > 0) {
-    const match = picks.find(p => p.name.toLowerCase() === newName.toLowerCase())
-    if (match) {
-      emit('update:category', match.category)
-      emit('pick-selected', match)
-    }
-  }
+// Typed (not chosen) pick name: fill the market, preferring full time. A market already set and valid for this
+// name is kept (choosing "Over 2.5 / 1st Half Goals" from the list must not be overwritten).
+watch([() => props.modelValue, allPicks], () => {
+  const match = marketForName(allPicks.value, props.modelValue, props.category)
+  if (!match) return
+  if (match.category !== props.category) emit('update:category', match.category)
+  emit('pick-selected', match)
 }, { immediate: true })
 
 const selectPick = (pick: Pick) => {
@@ -115,8 +77,12 @@ onMounted(async () => {
       $api.get('/picks'),
       $api.get('/picks/popular?limit=10')
     ])
-    allPicks.value = all.data
-    popularPicks.value = popular.data
+    // our canonical picks are always offered ("home" finds Home win), merged with the saved pick list
+    const saved: Pick[] = all.data ?? []
+    const extra = CANONICAL_PICKS.filter((c) => !saved.some((p) => p.name.toLowerCase() === c.name.toLowerCase() && p.category.toLowerCase() === c.category.toLowerCase()))
+      .map((c, i) => ({ id: -1 - i, name: c.name, category: c.category, usageCount: 0 }))
+    allPicks.value = [...saved, ...extra]
+    popularPicks.value = [...popular.data].sort((a: Pick, b: Pick) => marketRank(a.category) - marketRank(b.category) || b.usageCount - a.usageCount)
   } catch (e) {
     console.error("Failed to load picks", e)
   }

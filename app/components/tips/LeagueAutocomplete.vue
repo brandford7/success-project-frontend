@@ -1,69 +1,19 @@
 <template>
   <div class="relative">
-    <label v-if="label" class="label">{{ label }}</label>
-    
-    <input
-      v-model="inputValue"
-      @input="handleInput"
-      @focus="showSuggestions = true"
-      @blur="handleBlur"
-      type="text"
-      :placeholder="placeholder"
-      :required="required"
-      class="input"
-      autocomplete="off"
-    />
-
-    <!-- Suggestions Dropdown -->
-    <div
-      v-if="showSuggestions && filteredLeagues.length > 0"
-      class="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto"
-    >
-      <div
-        v-for="league in filteredLeagues"
-        :key="league.id"
-        @mousedown.prevent="selectLeague(league)"
-        class="px-4 py-2 hover:bg-blue-50 cursor-pointer transition-colors"
-      >
-        <div class="flex justify-between items-center">
-          <div>
-            <p class="font-medium text-gray-900">{{ league.name }}</p>
-            <p class="text-xs text-gray-500">{{ league.country }}</p>
-          </div>
-          <span v-if="league.usageCount > 0" class="text-xs text-gray-400">
-            {{ league.usageCount }} tips
-          </span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Popular Leagues (shown when input is empty or on focus) -->
-    <div
-      v-if="showSuggestions && inputValue.length < 2 && popularLeagues.length > 0"
-      class="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto"
-    >
-      <div class="px-4 py-2 bg-gray-50 text-xs font-semibold text-gray-600 border-b">
-        Popular Leagues
-      </div>
-      <div
-        v-for="league in popularLeagues"
-        :key="league.id"
-        @mousedown.prevent="selectLeague(league)"
-        class="px-4 py-2 hover:bg-blue-50 cursor-pointer transition-colors"
-      >
-        <div class="flex justify-between items-center">
-          <div>
-            <p class="font-medium text-gray-900">{{ league.name }}</p>
-            <p class="text-xs text-gray-500">{{ league.country }}</p>
-          </div>
-          <span class="text-xs text-gray-400">{{ league.usageCount }} tips</span>
-        </div>
-      </div>
-    </div>
+    <label v-if="label" :for="inputId" class="label">{{ label }}</label>
+    <input :id="inputId" v-model="inputValue" type="text" :placeholder="placeholder" :required="required" class="input" autocomplete="off" role="combobox" :aria-expanded="showSuggestions" @input="handleInput" @focus="showSuggestions = true" @blur="handleBlur" />
+    <ul v-if="showSuggestions && (filteredLeagues.length > 0 || (inputValue.length < 2 && popularLeagues.length > 0))" class="card absolute z-20 mt-1 max-h-64 w-full overflow-y-auto p-1 shadow-pop" role="listbox">
+      <li v-if="inputValue.length < 2 && !filteredLeagues.length" class="px-3 py-1.5 text-xs font-semibold text-muted">Popular leagues</li>
+      <li v-for="league in (filteredLeagues.length ? filteredLeagues : popularLeagues)" :key="league.id" role="option" class="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 hover:bg-surface2" @mousedown.prevent="selectLeague(league)">
+        <span><span class="block text-sm font-semibold">{{ league.name }}</span><span class="block text-xs text-muted">{{ league.country }}</span></span>
+        <span v-if="league.usageCount > 0" class="text-xs tabular-nums text-muted">{{ league.usageCount }} tips</span>
+      </li>
+    </ul>
   </div>
 </template>
 
 <script setup lang="ts">
+const inputId = useId();
 interface League {
   id: string
   name: string

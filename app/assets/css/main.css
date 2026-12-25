@@ -1,43 +1,269 @@
+/* Hallmark · checked: 2026-12-24 · genre: app + editorial landing (inferred) · sports-prediction product
+ * floor: see FRONTEND_CHANGES.md "Redesign" for the sloplint counts · palette B "Ink & Pitch" kept by owner decision
+ * built: the project · redesign: full (design audit) · nav: sticky masthead header + mobile bottom nav, decided · footer: two-column links + 18+ notice, decided · v2.0.0 */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+
+/* Type: IBM Plex Sans (UI and body, 400/600) + Barlow Condensed 700 (page/section headings, day and league
+   headings, scores and figures only). Self-hosted latin subsets, OFL. Metric-adjusted local fallbacks keep layout
+   shift near zero while the files load (font-display: swap). */
+@font-face { font-family: "IBM Plex Sans"; src: url("/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Barlow Condensed"; src: url("/fonts/barlow-condensed-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Plex Fallback"; src: local("Arial"), local("Helvetica"), local("Roboto"); size-adjust: 101%; ascent-override: 102%; descent-override: 27%; }
+@font-face { font-family: "Barlow Condensed Fallback"; src: local("Arial Narrow"), local("Roboto Condensed"), local("Arial"); size-adjust: 82%; ascent-override: 110%; descent-override: 22%; }
+
+/* ---------- Design tokens (RGB triplets so Tailwind alpha works) ---------- */
+/* Option B: Ink & Pitch */
+:root, .light-scope {
+  color-scheme: light;
+  --bg: 245 246 250;
+  --surface: 255 255 255;
+  --surface2: 236 239 246;
+  --line: 212 218 231;
+  --fg: 10 17 32;
+  --muted: 58 70 94;
+  --primary: 27 42 98;
+  --primary-soft: 226 232 250;
+  --on-primary: 255 255 255;
+  --gold: 130 80 0;
+  --gold-soft: 253 240 207;
+  --on-gold: 255 255 255;
+  --won: 14 122 58;
+  --won-soft: 214 243 224;
+  --lost: 180 24 44;
+  --lost-soft: 253 227 231;
+  --pending: 140 80 0;
+  --pending-soft: 254 240 208;
+  --void: 79 88 100;
+  --void-soft: 230 233 238;
+  --pick: 40 52 78;
+  --pick-soft: 232 236 245;
+  --info: 3 96 160;
+  --info-soft: 219 236 252;
+  --warning: 168 62 8;
+  --warning-soft: 255 232 212;
+  --ring: 40 80 200;
+  --vip-bg: 14 22 52;
+  --vip-fg: 255 246 221;
+  --vip-muted: 198 208 232;
+  --vip-accent: 242 182 46;
+  --on-vip-accent: 26 18 0;
+  --vip-line: 214 162 38;
+  --line-strong: 112 124 150; /* field edges: 4.1:1 on surface (WCAG 1.4.11) */
+  --surface3: 228 232 241;    /* admin table header band */
+  --mask: 0 0 0;              /* opaque stop for mask-image gradients */
+  --ring-default: 40 80 200;
+  --band: 27 42 98;        /* the navy brand band */
+  --scrim: 6 10 20;
+}
+:root.dark {
+  color-scheme: dark;
+  --bg: 8 12 22;
+  --surface: 14 20 35;
+  --surface2: 22 30 50;
+  --line: 40 52 80;
+  --fg: 232 237 247;
+  --muted: 157 170 196;
+  --primary: 128 170 255;
+  --primary-soft: 26 40 84;
+  --on-primary: 5 12 34;
+  --gold: 245 190 60;
+  --gold-soft: 56 42 10;
+  --on-gold: 26 18 0;
+  --won: 56 214 112;
+  --won-soft: 12 54 34;
+  --lost: 255 152 162;
+  --lost-soft: 72 22 32;
+  --pending: 245 190 80;
+  --pending-soft: 56 42 10;
+  --void: 170 180 196;
+  --void-soft: 34 42 58;
+  --pick: 206 215 233;
+  --pick-soft: 30 40 66;
+  --info: 125 195 250;
+  --info-soft: 14 44 74;
+  --warning: 255 170 110;
+  --warning-soft: 68 36 14;
+  --ring: 128 170 255;
+  --vip-bg: 22 30 62;
+  --vip-fg: 255 246 221;
+  --vip-muted: 198 208 232;
+  --vip-accent: 245 190 60;
+  --on-vip-accent: 26 18 0;
+  --vip-line: 120 100 40;
+  --line-strong: 98 112 144;  /* field edges: 3.4:1 on surface */
+  --surface3: 19 27 46;
+  --mask: 0 0 0;
+  --ring-default: 128 170 255;
+  --band: 24 36 82;        /* navy kept in dark mode (light navy darkened ~20%) */
+  --scrim: 0 0 0;
+}
+
 @layer base {
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 5rem; overflow-x: hidden; overflow-x: clip; }
   body {
-    @apply bg-gray-50 text-gray-900;
+    @apply bg-bg text-fg font-sans antialiased;
+    font-synthesis: none;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    min-height: 100dvh;
+    overflow-x: hidden; /* iOS Safari < 16 has no clip */
+    overflow-x: clip;
   }
+  h1, h2 { @apply font-display; font-weight: 700; letter-spacing: -0.005em; overflow-wrap: break-word; min-width: 0; text-wrap: balance; line-height: 1.05; }
+  h3 { font-weight: 600; overflow-wrap: break-word; min-width: 0; }
+  :focus-visible { outline: 3px solid rgb(var(--ring)); outline-offset: 2px; border-radius: 6px; transition: none; }
+  .chip:has(input:focus-visible), .seg:has(input:focus-visible) { outline: 3px solid rgb(var(--ring)); outline-offset: 2px; }
+  ::selection { background: rgb(var(--primary) / 0.25); }
 }
 
 @layer components {
+  .container-page { @apply mx-auto w-full max-w-6xl px-4 sm:px-6; }
+
   .btn {
-    @apply px-4 py-2 rounded-lg font-medium transition-colors duration-200;
+    @apply inline-flex min-h-tap items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold
+      transition-[color,background-color,border-color,transform] duration-150 disabled:cursor-not-allowed disabled:opacity-60 select-none;
   }
-
-  .btn-primary {
-    @apply bg-blue-600 text-white hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed;
-  }
-
-  .btn-secondary {
-    @apply bg-gray-200 text-gray-900 hover:bg-gray-300;
-  }
+  .btn:active:not(:disabled), .chip:active, .seg:active { transform: translateY(1px); }
+  .btn-primary { @apply bg-primary text-primary-on hover:brightness-110 active:brightness-95; }
+  .btn-gold { @apply bg-gold text-gold-on hover:brightness-110; }
+  .btn-secondary { @apply border border-line-strong/60 bg-surface text-fg hover:bg-surface2; }
+  .btn-ghost { @apply text-fg hover:bg-surface2; }
+  .btn-danger { @apply bg-lost text-bg hover:brightness-110; }
+  .btn-danger-quiet { @apply border border-line-strong/60 bg-surface text-lost hover:bg-lost-soft; }
+  .btn-sm { @apply min-h-[36px] px-3 py-1.5 text-sm; }
+  .btn-lg { @apply px-6 py-3 text-base; }
+  @media (pointer: coarse) { .btn-sm { min-height: 44px; min-width: 44px; } }
 
   .input {
-    @apply w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none;
+    @apply min-h-tap w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2 text-base text-fg
+      placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40
+      disabled:opacity-60;
+  }
+  .input-sm { @apply min-h-[36px] rounded-lg px-3 py-1.5 text-sm; }
+  @media (pointer: coarse) { .input-sm { min-height: 44px; font-size: 16px; } } /* 16px: iOS does not zoom on focus */
+  .input-error { @apply border-lost focus:border-lost focus:ring-lost/40; }
+  .label { @apply mb-1 block text-sm font-semibold text-fg; }
+  .error-message { @apply mt-1 text-sm text-lost; }
+  input[type="checkbox"], input[type="radio"] { accent-color: rgb(var(--primary)); }
+
+  .cv-auto { content-visibility: auto; contain-intrinsic-size: auto 240px; }
+  .card { @apply rounded-card border border-line bg-surface; }
+  .card-pad { @apply p-4 sm:p-5; }
+
+  .chip {
+    @apply inline-flex min-h-tap items-center gap-1.5 rounded-lg border border-line-strong/50 bg-surface px-3.5 text-sm font-semibold
+      text-fg transition-colors hover:bg-surface2;
+  }
+  .chip[aria-pressed="true"], .chip[aria-current="true"] { @apply border-primary bg-primary-soft text-primary; }
+
+  /* segmented control (predict modal, register, settle queue) */
+  .seg-group { @apply grid gap-1 rounded-lg border border-line-strong/60 bg-surface p-1; }
+  .seg { @apply flex min-h-tap cursor-pointer flex-col items-center justify-center rounded-lg px-2 py-1.5 text-center text-sm font-semibold text-fg transition-colors hover:bg-surface2; }
+  .seg[aria-checked="true"], .seg[aria-selected="true"], .seg:has(input:checked) { @apply bg-primary text-primary-on hover:bg-primary; }
+
+  /* tips browser: day strip chips (days without tips are muted but still selectable) and the sticky filter bar */
+  .day-chip { @apply chip shrink-0 whitespace-nowrap px-3; }
+  .day-chip[data-empty="true"]:not([aria-pressed="true"]) { @apply border-line bg-transparent font-normal text-muted; }
+  .filter-bar { @apply sticky top-14 z-30 -mx-4 border-b border-line bg-bg/95 px-4 py-2 backdrop-blur sm:mx-0 sm:px-0; }
+  .filter-chip { @apply inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-line-strong/50 bg-surface pl-2.5 pr-1.5 text-sm font-semibold text-fg hover:bg-surface2; }
+  @media (pointer: coarse) { .filter-chip { min-height: 44px; } }
+  /* pages with a fixed bottom action bar: anything scrolled or focused into view stays above the bar
+     (a chip near the bottom was covered by the bar, so a click landed on the bar instead) */
+  html:has(.action-bar) { scroll-padding-bottom: 7rem; }
+  .tip-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; } /* own clear button */
+  .league-opt { @apply flex min-h-tap w-full items-center justify-between gap-3 rounded-lg px-2.5 text-left text-sm text-fg hover:bg-surface2; }
+  .league-opt[aria-pressed="true"] { @apply bg-primary-soft text-primary; }
+
+  /* switch: a real track + knob on a native checkbox (role="switch") */
+  .switch { appearance: none; position: relative; width: 44px; height: 26px; flex-shrink: 0; cursor: pointer; border-radius: 999px; background: rgb(var(--line-strong)); transition: background-color 150ms; }
+  .switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 999px; background: rgb(var(--surface)); transition: transform 150ms ease-out; }
+  .switch:checked { background: rgb(var(--primary)); }
+  .switch:checked::before { transform: translateX(18px); }
+  .switch:disabled { opacity: 0.6; cursor: not-allowed; }
+  .pill { @apply inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-semibold; }
+  .badge-18 { @apply inline-flex items-center rounded-md border border-current px-1.5 text-xs font-semibold leading-5; }
+  .hero-btn { @apply bg-primary-on text-primary hover:brightness-95; }
+  .dark .hero-btn { @apply bg-primary text-primary-on; }
+  .hero-btn-outline { color: rgb(var(--hero-fg)); border: 1px solid rgb(var(--hero-fg) / 0.6); }
+  .hero-btn-outline:hover { background: rgb(var(--hero-fg) / 0.1); }
+  .skeleton { @apply relative overflow-hidden rounded-lg bg-surface2; }
+  .skeleton::after {
+    content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgb(var(--fg) / 0.07), transparent);
+    animation: shimmer 1.4s infinite;
+  }
+  /* Fixture rows size to their container, not the viewport, so a row in a narrow panel never squeezes the team names.
+     Narrow (< 34rem): time | teams on the full width (names wrap rather than truncate), then the pick + odds chip and a
+     light inline "Predict" on their own line under the teams. Wide: time | teams | chip and action on one line. */
+  .fx-panel { container-type: inline-size; }
+  .fx-row { @apply grid gap-x-3 px-3 py-2; grid-template-columns: 44px minmax(0, 1fr); align-items: start; }
+  .fx-time { @apply row-span-2 pt-0.5 text-center; }
+  .fx-teams { font-size: 15px; }
+  .fx-team { @apply flex min-h-[24px] items-center gap-2; }
+  .fx-name { overflow-wrap: anywhere; line-height: 1.25; }
+  .fx-side { @apply col-start-2 mt-1 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1; }
+  .fx-side .pick-badge { @apply text-xs; }
+  .fx-wide-only { display: none; }
+  .fx-predict { @apply -my-2.5 -mr-1.5 inline-flex min-h-tap items-center gap-1 rounded-lg px-1.5 text-sm font-semibold text-primary hover:bg-primary-soft; }
+  @container (min-width: 34rem) {
+    .fx-row { @apply px-4 py-3; grid-template-columns: 64px minmax(10rem, 1fr) auto; align-items: center; }
+    .fx-time { @apply row-span-1 pt-0; }
+    .fx-teams { font-size: 16px; max-width: 22rem; } /* keeps the score column next to the names, aligned across rows */
+    .fx-team { min-height: 28px; }
+    .fx-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .fx-side { @apply col-start-3 row-start-1 mt-0 flex-nowrap justify-end; }
+    .fx-side .pick-badge { @apply text-sm; max-width: 14rem; }
+    .fx-wide-only { display: inline; }
+    .fx-predict { @apply my-0 mr-0 border border-line-strong/60 px-3; }
   }
 
-  .input-error {
-    @apply border-red-500 focus:ring-red-500;
-  }
+  /* admin data tables */
+  .admin-table { @apply w-full text-left text-sm; }
+  .admin-table thead th { @apply sticky top-0 z-[1] h-9 whitespace-nowrap bg-surface3 px-3 text-xs font-semibold text-muted; }
+  .admin-table tbody tr { @apply h-11 border-t border-line hover:bg-surface2; }
+  .admin-table tbody td { @apply px-3 py-1.5 align-middle; }
+  .prose-legal h2 { @apply mt-8 text-xl font-extrabold; }
+  .prose-legal p, .prose-legal li { @apply mt-2 max-w-[65ch] leading-relaxed text-muted; }
+  .prose-legal ul { @apply list-disc pl-5; }
+}
 
-  .label {
-    @apply block text-sm font-medium text-gray-700 mb-1;
-  }
+/* The brand band: plain navy (light); raised surface (dark). No stripes or accent lines. Used as the home hero and as
+   the masthead of /tips, /leaderboard, /vip/pricing and the auth layout. */
+.pitch-bg {
+  --hero-fg: var(--on-primary);
+  --ring: var(--on-primary); /* focus ring follows the band: white on navy */
+  background-color: rgb(var(--band));
+  color: rgb(var(--hero-fg));
+}
+.dark .pitch-bg {
+  --hero-fg: var(--fg);
+  --ring: var(--primary);
+}
+.pitch-bg .ring-reset { --ring: var(--ring-default); --hero-fg: var(--fg); }
+.pitch-bg .hero-muted { color: rgb(var(--hero-fg) / 0.9); }
 
-  .error-message {
-    @apply text-red-600 text-sm mt-1;
-  }
+/* VIP scope: navy-and-gold surface. Re-skins tokens for everything inside, so the only gold button is the real gold. */
+.vip-scope {
+  --fg: var(--vip-fg); --muted: var(--vip-muted); --surface: var(--vip-bg); --surface2: var(--vip-bg); --line: var(--vip-line); --line-strong: var(--vip-line);
+  --primary: var(--vip-accent); --on-primary: var(--on-vip-accent); --gold: var(--vip-accent); --on-gold: var(--on-vip-accent); --ring: var(--vip-accent);
+  --primary-soft: var(--vip-line);
+  background-color: rgb(var(--vip-bg)); color: rgb(var(--vip-fg)); border-color: rgb(var(--vip-line) / 0.55);
+}
+.vip-scope .btn-secondary { background: transparent; border-color: rgb(var(--vip-line)); }
+.vip-scope .btn-secondary:hover { background: rgb(var(--vip-accent) / 0.12); }
 
-  .card {
-    @apply bg-white rounded-lg shadow-md p-6;
-  }
+/* Consent banner is part of the server HTML (stable, early LCP); this attribute is set by the head script before paint when a choice is stored */
+html[data-consent] .consent-banner { display: none; }
+
+/* Scroll hint: right-edge fade on horizontally scrolling chip rows (mobile only) */
+.chip-scroll { -webkit-mask-image: linear-gradient(90deg, rgb(var(--mask)) calc(100% - 2.5rem), transparent); mask-image: linear-gradient(90deg, rgb(var(--mask)) calc(100% - 2.5rem), transparent); scrollbar-width: none; }
+.chip-scroll::-webkit-scrollbar { display: none; }
+@media (min-width: 640px) { .chip-scroll { -webkit-mask-image: none; mask-image: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

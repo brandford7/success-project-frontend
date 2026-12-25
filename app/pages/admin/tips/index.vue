@@ -1,455 +1,226 @@
-<template>
-  <div class="max-w-7xl mx-auto">
-    <div class="flex justify-between items-center mb-6">
-      <div>
-        <NuxtLink
-          to="/admin"
-          class="text-blue-600 hover:text-blue-700 text-sm mb-2 inline-block"
-        >
-          ← Back to Admin Dashboard
-        </NuxtLink>
-        <h1 class="text-3xl font-bold text-gray-900">Manage Tips</h1>
-        <p class="text-gray-600 mt-1">
-          View, edit, and delete all betting tips
-        </p>
-      </div>
-
-      <NuxtLink
-        to="/admin/tips/create"
-        class="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors font-medium flex items-center"
-      >
-        <svg
-          class="w-5 h-5 mr-2"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            d="M12 4v16m8-8H4"
-          />
-        </svg>
-        Create New Tip
-      </NuxtLink>
-    </div>
-
-    <div class="bg-white rounded-lg shadow-md p-4 mb-6">
-      <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
-        <div>
-          <label class="label">Status</label>
-          <select v-model="filters.status" class="input">
-            <option :value="undefined">All Status</option>
-            <option :value="TipStatus.PENDING">Pending</option>
-            <option :value="TipStatus.WON">Won</option>
-            <option :value="TipStatus.LOST">Lost</option>
-            <option :value="TipStatus.VOID">Void</option>
-          </select>
-        </div>
-
-        <div>
-          <label class="label">Type</label>
-          <select v-model="filters.isVip" class="input">
-            <option :value="undefined">All Tips</option>
-            <option :value="true">VIP Only</option>
-            <option :value="false">Free Only</option>
-          </select>
-        </div>
-
-        <div>
-          <label class="label">League</label>
-          <input
-            v-model="filters.league"
-            type="text"
-            class="input"
-            placeholder="Filter by league..."
-          />
-        </div>
-
-        <div>
-          <label class="label">Per Page</label>
-          <select v-model="filters.limit" class="input">
-            <option :value="10">10</option>
-            <option :value="20">20</option>
-            <option :value="50">50</option>
-          </select>
-        </div>
-
-        <div class="flex items-end">
-          <button
-            @click="applyFilters"
-            class="w-full bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            Apply
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
-      <div class="bg-white rounded-lg shadow-md p-4">
-        <p class="text-sm text-gray-500">Total</p>
-        <p class="text-2xl font-bold text-gray-900">
-          {{ tipsStore.pagination.total }}
-        </p>
-      </div>
-      <div class="bg-white rounded-lg shadow-md p-4">
-        <p class="text-sm text-gray-500">Pending</p>
-        <p class="text-2xl font-bold text-yellow-600">
-          {{ countByStatus(TipStatus.PENDING) }}
-        </p>
-      </div>
-      <div class="bg-white rounded-lg shadow-md p-4">
-        <p class="text-sm text-gray-500">Won</p>
-        <p class="text-2xl font-bold text-green-600">
-          {{ countByStatus(TipStatus.WON) }}
-        </p>
-      </div>
-      <div class="bg-white rounded-lg shadow-md p-4">
-        <p class="text-sm text-gray-500">Lost</p>
-        <p class="text-2xl font-bold text-red-600">
-          {{ countByStatus(TipStatus.LOST) }}
-        </p>
-      </div>
-      <div class="bg-white rounded-lg shadow-md p-4">
-        <p class="text-sm text-gray-500">Void</p>
-        <p class="text-2xl font-bold text-gray-600">
-          {{ countByStatus(TipStatus.VOID) }}
-        </p>
-      </div>
-    </div>
-
-    <div
-      v-if="tipsStore.loading"
-      class="text-center py-12 bg-white rounded-lg shadow-md"
-    >
-      <svg
-        class="animate-spin h-12 w-12 text-blue-600 mx-auto"
-        viewBox="0 0 24 24"
-      >
-        <circle
-          class="opacity-25"
-          cx="12"
-          cy="12"
-          r="10"
-          stroke="currentColor"
-          stroke-width="4"
-          fill="none"
-        ></circle>
-        <path
-          class="opacity-75"
-          fill="currentColor"
-          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-        ></path>
-      </svg>
-      <p class="text-gray-600 mt-4">Loading tips...</p>
-    </div>
-
-    <div
-      v-else-if="tipsStore.error"
-      class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg"
-    >
-      <p>{{ tipsStore.error }}</p>
-    </div>
-
-    <div
-      v-else-if="tipsStore.tips.length === 0"
-      class="text-center py-12 bg-white rounded-lg shadow-md"
-    >
-      <svg
-        class="w-16 h-16 text-gray-300 mx-auto mb-4"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="2"
-          d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-        />
-      </svg>
-      <p class="text-gray-500 mb-2">No tips found</p>
-      <p class="text-sm text-gray-400 mb-4">
-        Try adjusting your filters or create a new tip
-      </p>
-      <NuxtLink
-        to="/admin/tips/create"
-        class="inline-block bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition-colors"
-      >
-        Create First Tip
-      </NuxtLink>
-    </div>
-
-    <!-- ✅ Add wrapper with horizontal scroll -->
-    <div v-else class="overflow-x-auto bg-white rounded-lg shadow-md">
-      <!-- ✅ Add scroll hint for mobile -->
-      <div class="md:hidden px-4 py-2 bg-gray-50 border-b border-gray-200">
-        <p class="text-xs text-gray-600 flex items-center">
-          <svg
-            class="w-4 h-4 mr-1"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M13 5l7 7-7 7M5 5l7 7-7 7"
-            />
-          </svg>
-          Swipe left to see more columns
-        </p>
-      </div>
-
-      <table class="min-w-full divide-y divide-gray-200">
-        <thead class="bg-gray-50">
-          <tr>
-            <th
-              class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap"
-            >
-              Match
-            </th>
-            <th
-              class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap"
-            >
-              Pick
-            </th>
-            <th
-              class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap"
-            >
-              Category
-            </th>
-            <th
-              class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap"
-            >
-              Odds
-            </th>
-            <th
-              class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap"
-            >
-              Status
-            </th>
-            <th
-              class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap"
-            >
-              Type
-            </th>
-            <th
-              class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap"
-            >
-              Kickoff
-            </th>
-            <th
-              class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider whitespace-nowrap"
-            >
-              Actions
-            </th>
-          </tr>
-        </thead>
-        <tbody class="bg-white divide-y divide-gray-200">
-          <tr
-            v-for="tip in tipsStore.tips"
-            :key="tip.id"
-            class="hover:bg-gray-50"
-          >
-            <td class="px-6 py-4 whitespace-nowrap">
-              <div>
-                <p class="font-medium text-gray-900">
-                  {{ tip.match.toLocaleUpperCase() }}
-                </p>
-                <p class="text-sm text-gray-500">{{ tip.league }}</p>
-              </div>
-            </td>
-            <td class="px-6 py-4 text-sm text-gray-900 whitespace-nowrap">
-              {{ tip.pick }}
-            </td>
-            <td class="px-6 py-4 text-sm text-gray-500 whitespace-nowrap">
-              {{ tip.category }}
-            </td>
-            <td
-              class="px-6 py-4 text-sm font-semibold text-blue-600 whitespace-nowrap"
-            >
-              {{ tip.odds }}
-            </td>
-            <td class="px-6 py-4 whitespace-nowrap">
-              <span
-                :class="getStatusBadgeClass(tip.status)"
-                class="px-3 py-1 rounded-full text-xs font-semibold uppercase"
-              >
-                {{ tip.status }}
-              </span>
-            </td>
-            <td class="px-6 py-4 whitespace-nowrap">
-              <span
-                v-if="tip.isVip"
-                class="inline-flex items-center px-2 py-1 rounded text-xs font-medium bg-amber-100 text-amber-800"
-              >
-                <span class="mr-1">⭐</span>
-                VIP
-              </span>
-              <span v-else class="text-sm text-gray-500">Free</span>
-            </td>
-            <td class="px-6 py-4 text-sm text-gray-500 whitespace-nowrap">
-              {{ formatDate(tip.kickoffTime) }}
-            </td>
-            <td
-              class="px-6 py-4 text-right text-sm font-medium space-x-2 whitespace-nowrap"
-            >
-              <NuxtLink
-                :to="`/admin/tips/${tip.id}/edit`"
-                class="text-blue-600 hover:text-blue-900"
-              >
-                Edit
-              </NuxtLink>
-              <button
-                @click="handleDelete(tip)"
-                class="text-red-600 hover:text-red-900"
-              >
-                Delete
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <div
-      v-if="tipsStore.pagination.totalPages > 1"
-      class="flex justify-center gap-2 mt-6"
-    >
-      <button
-        @click="goToPage(tipsStore.pagination.page - 1)"
-        :disabled="tipsStore.pagination.page === 1"
-        class="px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        Previous
-      </button>
-
-      <span class="px-4 py-2 bg-white border border-gray-300 rounded-lg">
-        Page {{ tipsStore.pagination.page }} of
-        {{ tipsStore.pagination.totalPages }}
-      </span>
-
-      <button
-        @click="goToPage(tipsStore.pagination.page + 1)"
-        :disabled="
-          tipsStore.pagination.page === tipsStore.pagination.totalPages
-        "
-        class="px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        Next
-      </button>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
 import { toast } from "@hoppscotch/vue-sonner";
-import { TipStatus } from "~/types/tip";
 import type { QueryTipsDto, Tip } from "~/types/tip";
+import { scheduleProblem } from "~/utils/tipDrafts";
+definePageMeta({ layout: "admin", middleware: "admin" });
+useSeoMeta({ title: "Admin: tips", robots: "noindex" });
 
-definePageMeta({
-  layout: "default",
-  middleware: "admin",
-});
-
+const api = useApiServices();
 const tipsStore = useTipsStore();
+const route = useRoute();
+const router = useRouter();
 
-// Filters
-const filters = reactive<QueryTipsDto>({
-  status: undefined,
-  isVip: undefined,
-  league: "",
-  limit: 20,
-  page: 1,
-});
+// filters live in the URL (bookmarkable, survive reload); they apply on change, no Apply button
+const q = (k: string) => (typeof route.query[k] === "string" ? (route.query[k] as string) : "");
+const status = computed(() => q("status"));
+const type = computed(() => q("type"));
+const when = computed(() => q("when")); // upcoming | past | ""
+const search = computed(() => q("q"));
+const page = computed(() => Number(q("page")) || 1);
+const limit = computed(() => Number(q("limit")) || 20);
+function setQuery(patch: Record<string, string | number | undefined>) {
+  const next: Record<string, any> = { ...route.query, page: undefined, ...patch };
+  for (const k of Object.keys(next)) if (next[k] === "" || next[k] === undefined) delete next[k];
+  router.replace({ query: next });
+}
+const searchDraft = ref(search.value);
+let t: ReturnType<typeof setTimeout> | undefined;
+watch(searchDraft, (v) => { clearTimeout(t); t = setTimeout(() => setQuery({ q: v.trim() || undefined }), 300); });
 
-// Fetch tips on mount
-onMounted(async () => {
-  await applyFilters();
-});
+const rows = ref<Tip[]>([]);
+const meta = ref({ total: 0, totalPages: 1 });
+const loading = ref(true);
+const failed = ref(false);
+async function load() {
+  loading.value = true; failed.value = false;
+  const query: QueryTipsDto = { page: page.value, limit: limit.value };
+  if (status.value) query.status = status.value as any;
+  if (type.value) query.isVip = type.value === "vip";
+  if (search.value) query.league = search.value;
+  const now = new Date().toISOString();
+  if (when.value === "upcoming") query.startDate = now;
+  if (when.value === "past") query.endDate = now;
+  try {
+    const r = await api.tips.list(query);
+    rows.value = r.data;
+    meta.value = { total: r.meta.total, totalPages: r.meta.totalPages };
+  } catch { failed.value = true; } finally { loading.value = false; }
+}
+onMounted(load);
+watch(() => route.query, load);
 
-const applyFilters = async () => {
-  const query: QueryTipsDto = { ...filters, page: 1 };
-
-  // Remove empty values
-  if (!query.league) delete query.league;
-  if (query.status === undefined) delete query.status;
-  if (query.isVip === undefined) delete query.isVip;
-
-  await tipsStore.fetchTips(query);
-};
-
-const goToPage = async (page: number) => {
-  filters.page = page;
-  await tipsStore.fetchTips(filters);
-  window.scrollTo({ top: 0, behavior: "smooth" });
-};
-
-/*
-const handleDelete = async (tip: Tip) => {
-  if (
-    confirm(
-      `Are you sure you want to delete the tip for "${tip.match}"?\n\nThis action cannot be undone.`,
-    )
-  ) {
-    try {
-      await tipsStore.deleteTip(tip.id);
-
-      // Refresh the list
-      await applyFilters();
-    } catch (error) {
-      // Error handled by store
-    }
+// Sorting (current page): default = upcoming by kickoff (soonest first), then results (most recent first).
+// Column heads toggle ascending/descending; the choice lives in the URL (?sort=kickoff:asc).
+type SortKey = "default" | "match" | "odds" | "status" | "kickoff";
+const sort = computed(() => { const [k, d] = (q("sort") || "default").split(":"); return { key: (k || "default") as SortKey, dir: d === "desc" ? -1 : 1 }; });
+const sorted = computed(() => {
+  const r = [...rows.value];
+  const { key, dir } = sort.value;
+  const k = (t: Tip) => +new Date(t.kickoffTime);
+  if (key === "default") {
+    const up = r.filter((t) => t.status === "pending").sort((a, b) => k(a) - k(b));
+    const done = r.filter((t) => t.status !== "pending").sort((a, b) => k(b) - k(a));
+    return [...up, ...done];
   }
-};
-*/
-const handleDelete = (tip: Tip) => {
-  // This replaces the old 'if(confirm)' logic with a modern toast action
-  toast.warning(`Delete tip: ${tip.match}?`, {
-    description: "This will permanently remove this prediction.",
-    action: {
-      label: "Delete Now",
-      onClick: async () => {
-        try {
-          await tipsStore.deleteTip(tip.id);
-          toast.success("Successfully deleted!");
-          await applyFilters(); // Refresh the table
-        } catch (error) {
-          toast.error("Could not delete. Check your connection.");
-        }
-      },
-    },
-  });
-};
+  const val = (t: Tip): number | string => (key === "match" ? t.match.toLowerCase() : key === "odds" ? Number(t.odds) : key === "status" ? t.status : k(t));
+  return r.sort((a, b) => (val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : 0) * dir);
+});
+function sortBy(key: SortKey) {
+  const cur = sort.value;
+  setQuery({ sort: cur.key === key ? (cur.dir === 1 ? `${key}:desc` : undefined) : `${key}:asc`, page: page.value > 1 ? page.value : undefined });
+}
+const ariaSort = (key: SortKey) => (sort.value.key === key ? (sort.value.dir === 1 ? "ascending" : "descending") : "none");
 
-const countByStatus = (status: TipStatus) => {
-  return tipsStore.tips.filter((tip) => tip.status === status).length;
-};
+const toDelete = ref<Tip | null>(null);
+const busy = ref(false);
+async function doDelete() {
+  if (!toDelete.value) return;
+  busy.value = true;
+  try {
+    await tipsStore.deleteTip(toDelete.value.id);
+    toast.success("Tip deleted");
+    toDelete.value = null;
+    await load();
+  } catch (e) { toast.error(apiMessage(e, "Could not delete the tip")); } finally { busy.value = false; }
+}
+// --- scheduled tips (not public yet) ---
+const scheduled = ref<Tip[]>([]);
+const scheduledSupported = ref(true);
+// admins see publishAt on GET /tips: a future publishAt means scheduled (public within ~30 s of that time)
+async function loadScheduled() {
+  try {
+    const r = await api.tips.list({ status: "pending" as any, page: 1, limit: 100 });
+    scheduled.value = r.data.filter((t) => t.publishAt && +new Date(t.publishAt) > Date.now()).sort((a, b) => +new Date(a.publishAt!) - +new Date(b.publishAt!));
+  } catch { /* the main list shows its own error */ }
+}
+onMounted(loadScheduled);
+const isScheduled = (t: Tip) => !!t.publishAt && +new Date(t.publishAt) > Date.now();
+const toGmtInput = (iso: string) => new Date(iso).toISOString().slice(0, 16);
+const editing = ref<Tip | null>(null);
+const newTime = ref("");
+const scheduleError = computed(() => (editing.value ? scheduleProblem(newTime.value, editing.value.kickoffTime) : ""));
+function openSchedule(t: Tip) { editing.value = t; newTime.value = t.publishAt ? toGmtInput(t.publishAt) : ""; }
+async function saveSchedule(publishAt: string | null) {
+  const t = editing.value ?? publishNowTip.value;
+  if (!t) return;
+  busy.value = true;
+  try {
+    await api.adminTips.setSchedule(t.id, publishAt);
+    toast.success(publishAt ? "Schedule updated" : "Published now");
+    editing.value = null; publishNowTip.value = null;
+    await Promise.all([loadScheduled(), load()]);
+  } catch (e) { toast.error(apiMessage(e, "Could not change the schedule")); } finally { busy.value = false; }
+}
+const publishNowTip = ref<Tip | null>(null);
 
-const formatDate = (dateString: string) => {
-  const date = new Date(dateString);
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};
-
-const getStatusBadgeClass = (status: TipStatus) => {
-  switch (status) {
-    case TipStatus.WON:
-      return "bg-green-100 text-green-800";
-    case TipStatus.LOST:
-      return "bg-red-100 text-red-800";
-    case TipStatus.VOID:
-      return "bg-gray-100 text-gray-800";
-    default:
-      return "bg-yellow-100 text-yellow-800";
-  }
-};
+const STATUSES = [["", "All statuses"], ["pending", "Pending"], ["won", "Won"], ["lost", "Lost"], ["void", "Void"]];
+const TYPES = [["", "Free and VIP"], ["free", "Free"], ["vip", "VIP"]];
+const WHENS = [["", "Any kickoff"], ["upcoming", "Upcoming"], ["past", "Past kickoff"]];
 </script>
+
+<template>
+  <div>
+    <AdminPageHeader title="Tips" :crumbs="[{ to: '/admin', label: 'Admin' }, { label: 'Tips' }]">
+      <UiButton size="sm" variant="secondary" to="/admin/tips/bulk"><UiIcon name="list" :size="16" />Bulk grid</UiButton>
+      <UiButton size="sm" to="/admin/tips/create"><UiIcon name="zap" :size="16" />Quick post</UiButton>
+    </AdminPageHeader>
+
+    <section v-if="scheduledSupported && scheduled.length" class="card mb-4 overflow-hidden" aria-labelledby="sch-h">
+      <h2 id="sch-h" class="flex items-center gap-2 border-b border-line px-4 py-2.5 font-sans text-sm font-semibold"><UiIcon name="clock" :size="16" class="text-info" />Scheduled, not public yet <span class="font-normal text-muted">({{ scheduled.length }})</span></h2>
+      <ul class="divide-y divide-line">
+        <li v-for="tip in scheduled" :key="tip.id" class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+          <div class="min-w-[14rem] flex-1">
+            <p class="font-semibold">{{ tip.match }} <UiVipBadge v-if="tip.isVip" /></p>
+            <p class="text-xs text-muted">{{ formatPick(tip.pick) }} @ {{ Number(tip.odds).toFixed(2) }} · kickoff {{ formatShortDateTime(tip.kickoffTime) }} GMT</p>
+          </div>
+          <span class="pill bg-info-soft text-info"><UiIcon name="clock" :size="12" />Publishes {{ formatShortDateTime(tip.publishAt!) }} GMT</span>
+          <div class="flex flex-wrap gap-1">
+            <UiButton size="sm" variant="secondary" @click="openSchedule(tip)">Change time</UiButton>
+            <UiButton size="sm" variant="ghost" @click="publishNowTip = tip">Publish now</UiButton>
+            <NuxtLink :to="`/admin/tips/${tip.id}/edit`" class="btn btn-ghost btn-sm" :aria-label="`Edit ${tip.match}`"><UiIcon name="edit" :size="16" /></NuxtLink>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <div class="mb-3 flex flex-wrap items-end gap-2" role="search">
+      <div class="relative min-w-[200px] flex-1 sm:max-w-xs">
+        <label for="tq" class="sr-only">Search by league</label>
+        <UiIcon name="search" :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+        <input id="tq" v-model="searchDraft" type="search" class="input input-sm pl-9" placeholder="Search by league" />
+      </div>
+      <label class="sr-only" for="fs">Status</label>
+      <select id="fs" class="input input-sm w-auto" :value="status" @change="setQuery({ status: ($event.target as HTMLSelectElement).value })"><option v-for="o in STATUSES" :key="o[0]" :value="o[0]">{{ o[1] }}</option></select>
+      <label class="sr-only" for="ft">Type</label>
+      <select id="ft" class="input input-sm w-auto" :value="type" @change="setQuery({ type: ($event.target as HTMLSelectElement).value })"><option v-for="o in TYPES" :key="o[0]" :value="o[0]">{{ o[1] }}</option></select>
+      <label class="sr-only" for="fw">Kickoff</label>
+      <select id="fw" class="input input-sm w-auto" :value="when" @change="setQuery({ when: ($event.target as HTMLSelectElement).value })"><option v-for="o in WHENS" :key="o[0]" :value="o[0]">{{ o[1] }}</option></select>
+      <span class="ml-auto text-muted" aria-live="polite">{{ meta.total }} {{ meta.total === 1 ? "tip" : "tips" }}</span>
+    </div>
+
+    <div class="card overflow-hidden">
+      <div v-if="loading" class="space-y-px"><div v-for="i in 8" :key="i" class="skeleton h-11 rounded-none" /></div>
+      <UiEmptyState v-else-if="failed" title="Tips did not load" text="The API did not answer." icon="alert"><UiButton size="sm" @click="load">Retry</UiButton></UiEmptyState>
+      <UiEmptyState v-else-if="!rows.length" title="No tips match these filters" icon="list"><UiButton size="sm" variant="secondary" @click="router.replace({ query: {} })">Clear filters</UiButton></UiEmptyState>
+      <template v-else>
+        <!-- phones: two-line list items; tap opens edit -->
+        <ul class="divide-y divide-line md:hidden">
+          <li v-for="tip in sorted" :key="tip.id" class="flex items-stretch">
+            <NuxtLink :to="`/admin/tips/${tip.id}/edit`" class="block min-w-0 flex-1 px-4 py-3 hover:bg-surface2">
+              <span class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate font-semibold">{{ tip.match }}</span><UiVipBadge v-if="tip.isVip" /><span v-if="isScheduled(tip)" class="pill bg-info-soft text-info">Scheduled</span><UiStatusPill v-else :status="tip.status" /></span>
+              <span class="mt-1 flex flex-wrap gap-x-3 text-xs text-muted"><span>{{ formatPick(tip.pick) }}</span><span class="tabular-nums">@ {{ Number(tip.odds).toFixed(2) }}</span><span>{{ formatShortDateTime(tip.kickoffTime) }}</span></span>
+            </NuxtLink>
+            <NuxtLink :to="`/admin/tips/create?from=${tip.id}`" class="flex min-w-tap items-center justify-center border-l border-line text-muted hover:bg-surface2 hover:text-fg" :aria-label="`Duplicate ${tip.match}`"><UiIcon name="copy" :size="18" /></NuxtLink>
+          </li>
+        </ul>
+        <div class="hidden overflow-x-auto md:block">
+          <table class="admin-table">
+            <caption class="sr-only">Tips</caption>
+            <thead><tr>
+              <th scope="col" :aria-sort="ariaSort('match')"><button type="button" class="inline-flex items-center gap-1 hover:text-fg" @click="sortBy('match')">Match<UiIcon name="arrowUpDown" :size="12" /></button></th>
+              <th scope="col">Pick</th>
+              <th scope="col" class="text-right" :aria-sort="ariaSort('odds')"><button type="button" class="inline-flex items-center gap-1 hover:text-fg" @click="sortBy('odds')">Odds<UiIcon name="arrowUpDown" :size="12" /></button></th>
+              <th scope="col" :aria-sort="ariaSort('status')"><button type="button" class="inline-flex items-center gap-1 hover:text-fg" @click="sortBy('status')">Status<UiIcon name="arrowUpDown" :size="12" /></button></th>
+              <th scope="col">Type</th>
+              <th scope="col" :aria-sort="ariaSort('kickoff')"><button type="button" class="inline-flex items-center gap-1 hover:text-fg" @click="sortBy('kickoff')">Kickoff (GMT)<UiIcon name="arrowUpDown" :size="12" /></button></th>
+              <th scope="col" class="text-right"><span class="sr-only">Actions</span></th>
+            </tr></thead>
+            <tbody>
+              <tr v-for="tip in sorted" :key="tip.id">
+                <td><span class="block font-semibold">{{ tip.match }}</span><span class="block text-xs text-muted">{{ tip.league }}</span></td>
+                <td>{{ formatPick(tip.pick) }}</td>
+                <td class="text-right tabular-nums">{{ Number(tip.odds).toFixed(2) }}</td>
+                <td><span v-if="isScheduled(tip)" class="pill bg-info-soft text-info"><UiIcon name="clock" :size="12" />Scheduled</span><UiStatusPill v-else :status="tip.status" /></td>
+                <td><UiVipBadge v-if="tip.isVip" /><span v-else class="text-muted">Free</span></td>
+                <td class="whitespace-nowrap">{{ formatShortDateTime(tip.kickoffTime) }}</td>
+                <td class="whitespace-nowrap text-right">
+                  <NuxtLink :to="`/admin/tips/${tip.id}/edit`" class="btn btn-ghost btn-sm" :aria-label="`Edit ${tip.match}`"><UiIcon name="edit" :size="16" /></NuxtLink>
+                  <NuxtLink :to="`/admin/tips/create?from=${tip.id}`" class="btn btn-ghost btn-sm" :aria-label="`Duplicate ${tip.match}`" title="Duplicate"><UiIcon name="copy" :size="16" /></NuxtLink>
+                  <button type="button" class="btn btn-ghost btn-sm text-lost" :aria-label="`Delete ${tip.match}`" @click="toDelete = tip"><UiIcon name="trash" :size="16" /></button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+      <div v-if="meta.totalPages > 1" class="flex items-center justify-between border-t border-line px-3 py-2">
+        <UiButton size="sm" variant="secondary" :disabled="page <= 1" @click="setQuery({ page: page - 1 })">Previous</UiButton>
+        <span class="text-muted">Page {{ page }} of {{ meta.totalPages }}</span>
+        <UiButton size="sm" variant="secondary" :disabled="page >= meta.totalPages" @click="setQuery({ page: page + 1 })">Next</UiButton>
+      </div>
+    </div>
+
+    <UiModal :open="!!editing" title="Change publish time" @close="editing = null">
+      <p v-if="editing" class="text-sm text-muted">{{ editing.match }}, kickoff {{ formatShortDateTime(editing.kickoffTime) }} GMT.</p>
+      <label for="sch-at" class="label mt-3">Publish at (GMT)</label>
+      <input id="sch-at" v-model="newTime" type="datetime-local" class="input" :aria-invalid="!!scheduleError || undefined" aria-describedby="sch-err" />
+      <p id="sch-err" class="error-message" :class="scheduleError ? '' : 'sr-only'">{{ scheduleError }}</p>
+      <div class="mt-5 flex justify-end gap-2">
+        <UiButton variant="secondary" @click="editing = null">Cancel</UiButton>
+        <UiButton :disabled="!!scheduleError" :loading="busy" @click="saveSchedule(new Date(newTime + ':00Z').toISOString())">Save time</UiButton>
+      </div>
+    </UiModal>
+    <AdminConfirmDialog :open="!!publishNowTip" :danger="false" title="Publish now?" :body="publishNowTip ? `${publishNowTip.match} becomes public straight away and the schedule is cancelled.` : ''" confirm-label="Publish now" :busy="busy" @close="publishNowTip = null" @confirm="saveSchedule(null)" />
+    <AdminConfirmDialog :open="!!toDelete" title="Delete this tip?" :body="toDelete ? `${toDelete.match} will be removed permanently, with any predictions on it.` : ''" typed="DELETE" confirm-label="Delete tip" :busy="busy" @close="toDelete = null" @confirm="doDelete" />
+  </div>
+</template>

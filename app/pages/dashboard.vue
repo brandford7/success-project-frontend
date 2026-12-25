@@ -1,280 +1,127 @@
+<script setup lang="ts">
+import { toast } from "@hoppscotch/vue-sonner";
+import type { Tip } from "~/types/tip";
+definePageMeta({ middleware: "auth" });
+useSeoMeta({ title: "Dashboard", robots: "noindex" });
+
+const auth = useAuthStore();
+const api = useApiServices();
+const loading = ref(true);
+const stats = ref<any>(null);
+const streaks = ref<any>(null);
+const sub = ref<any>(null);
+const next = ref<Tip[]>([]);
+const checking = ref(false);
+const modalTip = ref<Tip | null>(null);
+
+async function load() {
+  const [s, st, su, tips, preds] = await Promise.allSettled([
+    api.gamification.stats(),
+    api.gamification.streaks(),
+    api.billing.mySubscription(),
+    api.tips.list({ status: "pending" as any, page: 1, limit: 20 }),
+    api.gamification.predictions(1, 100),
+  ]);
+  if (s.status === "fulfilled") stats.value = s.value;
+  if (st.status === "fulfilled") streaks.value = st.value;
+  if (su.status === "fulfilled") sub.value = su.value;
+  if (tips.status === "fulfilled") {
+    const done = new Set(preds.status === "fulfilled" ? preds.value.data.map((p) => p.tipId) : []);
+    const now = Date.now();
+    next.value = tips.value.data
+      .filter((t) => !done.has(t.id) && +new Date(t.kickoffTime) > now && (!t.isVip || t.pick))
+      .sort((a, b) => +new Date(a.kickoffTime) - +new Date(b.kickoffTime))
+      .slice(0, 3);
+  }
+  loading.value = false;
+}
+onMounted(() => { auth.fetchUser(); load(); });
+
+async function checkIn() {
+  checking.value = true;
+  try {
+    await api.gamification.checkIn();
+    toast.success("Checked in, 5 XP added");
+    await load();
+  } catch (e) { toast.error(apiMessage(e, "Check-in failed")); } finally { checking.value = false; }
+}
+// the user's own name is never masked (masking is only for other players on public lists)
+const name = computed(() => auth.user?.email?.split("@")[0] || auth.user?.phoneNumber || "there");
+const accuracy = computed(() => {
+  const s = stats.value;
+  if (!s || !s.predictionsSettled) return null;
+  return Math.round(s.accuracy * (s.accuracy <= 1 ? 100 : 1));
+});
+const pastDue = computed(() => sub.value?.status === "past_due" || auth.user?.subscription?.status === "past_due");
+const vipLive = computed(() => sub.value && ["active", "past_due"].includes(sub.value.status));
+function done(id: string) { next.value = next.value.filter((t) => t.id !== id); }
+</script>
+
 <template>
-  <div class="max-w-4xl mx-auto">
-    <!-- Welcome Section -->
-    <div class="bg-white rounded-lg shadow-md p-6 mb-6">
-      <h1 class="text-3xl font-bold text-gray-900 mb-2">
-        Welcome back, {{ displayName }}! 👋
-      </h1>
-      <p class="text-gray-600">Here's your account overview</p>
+  <div class="container-page max-w-4xl space-y-6 py-6">
+    <!-- header row: who, level, streak, XP bar -->
+    <section aria-label="Your level">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 class="text-3xl sm:text-4xl">Hi, {{ name }}</h1>
+        <span v-if="stats" class="pill bg-primary-soft text-primary">Level {{ stats.level }}</span>
+        <span v-if="streaks" class="inline-flex items-center gap-1 text-sm font-semibold"><UiIcon name="flame" :size="16" class="text-warning" />{{ plural("day", streaks.currentLoginStreak) }}</span>
+      </div>
+      <UiXpBar v-if="stats" class="mt-4" :points="stats.totalPoints" :level="stats.level" />
+    </section>
+
+    <BillingPastDueBanner :sub="sub" />
+
+    <div v-if="auth.user && auth.user.email && !auth.user.emailVerified && !pastDue" class="flex flex-col items-stretch gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center" role="status">
+      <UiIcon name="mailWarning" class="hidden text-warning sm:block" />
+      <p class="min-w-0 flex-1 text-sm">Verify your email to secure your account.</p>
+      <UiButton size="sm" variant="secondary" to="/profile?verify=1">Verify now</UiButton>
     </div>
 
-    <!-- User Info Cards -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-      <!-- Account Info Card -->
-      <div class="bg-white rounded-lg shadow-md p-6">
-        <h2 class="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-          <svg
-            class="w-5 h-5 mr-2 text-blue-600"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-            />
-          </svg>
-          Account Information
-        </h2>
-
-        <div class="space-y-3">
-          <div>
-            <p class="text-sm text-gray-500">Email/Phone</p>
-            <p class="text-gray-900 font-medium">{{ userContact }}</p>
-          </div>
-
-          <div>
-            <p class="text-sm text-gray-500">Account Type</p>
-            <div class="flex items-center mt-1">
-              <span
-                v-if="authStore.isVip"
-                class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-amber-100 text-amber-800"
-              >
-                <span class="mr-1">⭐</span>
-                VIP Member
-              </span>
-              <span
-                v-else-if="authStore.isAdmin"
-                class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-purple-100 text-purple-800"
-              >
-                Administrator
-              </span>
-              <span
-                v-else
-                class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-800"
-              >
-                Free User
-              </span>
-            </div>
-          </div>
-
-          <div>
-            <p class="text-sm text-gray-500">Member Since</p>
-            <p class="text-gray-900 font-medium">{{ memberSince }}</p>
-          </div>
+    <!-- next action first -->
+    <section aria-labelledby="next-h">
+      <div class="flex items-end justify-between">
+        <h2 id="next-h" class="text-2xl">Your next matches</h2>
+        <NuxtLink to="/tips" class="inline-flex min-h-tap items-center text-sm font-semibold text-primary underline-offset-2 hover:underline">All tips</NuxtLink>
+      </div>
+      <div class="mt-3 space-y-3">
+        <template v-if="loading"><div class="overflow-hidden rounded-card border border-line bg-surface"><div v-for="i in 3" :key="i" class="flex gap-3 border-t border-line px-4 py-3 first:border-t-0"><div class="skeleton h-8 w-12" /><div class="flex-1 space-y-2"><div class="skeleton h-4 w-2/3" /><div class="skeleton h-4 w-1/2" /></div></div></div></template>
+        <TipsFixtureList v-else-if="next.length" :tips="next" :day-level="3" @predict="modalTip = $event" />
+        <div v-else class="flex flex-wrap items-center justify-between gap-3 border-y border-line py-4">
+          <p class="text-sm text-muted">You have predicted every open match.</p>
+          <UiButton size="sm" variant="secondary" to="/tips?view=results">See results</UiButton>
         </div>
       </div>
+    </section>
 
-      <!-- VIP Status Card -->
-      <div
-        v-if="!authStore.isAdmin"
-        class="bg-gradient-to-br from-amber-50 to-amber-100 rounded-lg shadow-md p-6 border border-amber-200"
-      >
-        <h2 class="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-          <svg
-            class="w-5 h-5 mr-2 text-amber-600"
-            fill="currentColor"
-            viewBox="0 0 20 20"
-          >
-            <path
-              d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"
-            />
-          </svg>
-          VIP Status
-        </h2>
-
-        <div v-if="authStore.isVip">
-          <p class="text-gray-700 mb-3">
-            You have access to exclusive VIP tips!
-          </p>
-          <div class="bg-white rounded-lg p-3 mb-4">
-            <p class="text-sm text-gray-500">VIP Expires</p>
-            <p class="text-gray-900 font-semibold">{{ vipExpiry }}</p>
-          </div>
-          <NuxtLink
-            to="/tips/vip"
-            class="block w-full text-center bg-amber-600 text-white px-4 py-2 rounded-lg hover:bg-amber-700 transition-colors font-medium"
-          >
-            View VIP Tips
-          </NuxtLink>
-        </div>
-
-        <div v-else>
-          <p class="text-gray-700 mb-4">
-            Upgrade to VIP for exclusive premium tips and higher accuracy!
-          </p>
-          <NuxtLink
-            to="/vip/pricing"
-            class="w-full bg-amber-600 text-white px-4 py-2 rounded-lg hover:bg-amber-700 transition-colors font-medium text-center block"
-          >
-            Upgrade to VIP
-          </NuxtLink>
-        </div>
+    <!-- stats: one card, figures + labels -->
+    <section v-if="stats" class="card grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x" aria-label="Your stats">
+      <div class="border-b border-line p-4 sm:border-b-0"><p class="font-display text-2xl tabular-nums">{{ stats.totalPoints.toLocaleString("en-GB") }}</p><p class="text-xs text-muted">XP</p></div>
+      <div class="border-b border-l border-line p-4 sm:border-b-0 sm:border-l-0">
+        <p class="font-display text-2xl tabular-nums">{{ accuracy === null ? "–" : accuracy + "%" }}</p>
+        <p class="text-xs text-muted">{{ accuracy === null ? "Make your first prediction" : `Accuracy, ${stats.predictionsCorrect} of ${stats.predictionsSettled}` }}</p>
       </div>
-    </div>
+      <div class="p-4"><p class="font-display text-2xl tabular-nums">{{ stats.currentWinStreak }}</p><p class="text-xs text-muted">Correct in a row, best {{ stats.longestWinStreak }}</p></div>
+      <div class="border-l border-line p-4 sm:border-l-0"><p class="font-display text-2xl tabular-nums">{{ stats.allTimeRank ? "#" + stats.allTimeRank : "–" }}</p><p class="text-xs text-muted">All-time rank</p></div>
+    </section>
 
-    <!-- Quick Actions -->
-    <div class="bg-white rounded-lg shadow-md p-6 mb-6">
-      <h2 class="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h2>
+    <!-- check-in -->
+    <section v-if="streaks" class="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3" aria-label="Daily check-in">
+      <p v-if="streaks.checkedInToday" class="text-sm">Checked in today. Streak {{ plural("day", streaks.currentLoginStreak) }}.</p>
+      <p v-else class="text-sm">Daily check-in<template v-if="streaks.nextMilestone">: next bonus at {{ plural("day", streaks.nextMilestone.days ?? streaks.nextMilestone) }}</template>.</p>
+      <UiButton v-if="!streaks.checkedInToday" size="sm" :loading="checking" @click="checkIn">Check in, +5 XP</UiButton>
+    </section>
 
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <NuxtLink
-          to="/tips"
-          class="flex flex-col items-center p-4 border border-gray-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-colors"
-        >
-          <svg
-            class="w-8 h-8 text-blue-600 mb-2"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
-            />
-          </svg>
-          <span class="text-sm font-medium text-gray-900">View Tips</span>
-        </NuxtLink>
+    <!-- membership: VIP / past due only; free users get one VIP strip -->
+    <section v-if="vipLive && auth.userVerified" class="vip-scope flex flex-wrap items-center justify-between gap-3 rounded-card border p-4" aria-label="Membership">
+      <p class="flex items-center gap-2 font-semibold"><UiIcon name="crown" :size="18" class="text-gold" />{{ sub.plan?.name || "VIP" }}<UiStatusPill kind="membership" :status="sub.status" /></p>
+      <p v-if="!pastDue && sub.currentPeriodEnd" class="text-sm text-muted">{{ sub.autoRenew ? "Renews" : "Ends" }} {{ formatDate(sub.currentPeriodEnd) }}</p>
+      <UiButton size="sm" variant="secondary" to="/profile#membership">Manage</UiButton>
+    </section>
+    <section v-else-if="!loading && auth.userVerified && !auth.hasActiveVip" class="vip-scope flex flex-wrap items-center justify-between gap-3 rounded-card border p-4" aria-label="VIP">
+      <p class="flex items-center gap-2 font-semibold"><UiIcon name="crown" :size="18" class="text-gold" />VIP: every premium pick, with the reasoning</p>
+      <UiButton size="sm" variant="gold" to="/vip/pricing">See VIP plans</UiButton>
+    </section>
 
-        <NuxtLink
-          v-if="authStore.isVip"
-          to="/tips/vip"
-          class="flex flex-col items-center p-4 border border-amber-200 rounded-lg hover:border-amber-500 hover:bg-amber-50 transition-colors"
-        >
-          <svg
-            class="w-8 h-8 text-amber-600 mb-2"
-            fill="currentColor"
-            viewBox="0 0 20 20"
-          >
-            <path
-              d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"
-            />
-          </svg>
-          <span class="text-sm font-medium text-gray-900">VIP Tips</span>
-        </NuxtLink>
-
-        <NuxtLink
-          to="/profile"
-          class="flex flex-col items-center p-4 border border-gray-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition-colors"
-        >
-          <svg
-            class="w-8 h-8 text-blue-600 mb-2"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-            />
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-            />
-          </svg>
-          <span class="text-sm font-medium text-gray-900">Settings</span>
-        </NuxtLink>
-
-        <NuxtLink
-          v-if="authStore.isAdmin"
-          to="/admin"
-          class="flex flex-col items-center p-4 border border-purple-200 rounded-lg hover:border-purple-500 hover:bg-purple-50 transition-colors"
-        >
-          <svg
-            class="w-8 h-8 text-purple-600 mb-2"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"
-            />
-          </svg>
-          <span class="text-sm font-medium text-gray-900">Admin</span>
-        </NuxtLink>
-      </div>
-    </div>
-
-    <!-- Stats Preview (Coming Soon) -->
-    <div class="bg-white rounded-lg shadow-md p-6">
-      <h2 class="text-lg font-semibold text-gray-900 mb-4">Your Statistics</h2>
-
-      <div class="text-center py-8">
-        <svg
-          class="w-16 h-16 text-gray-300 mx-auto mb-4"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-          />
-        </svg>
-        <p class="text-gray-500 mb-2">Statistics Coming Soon</p>
-        <p class="text-sm text-gray-400">
-          Track your betting performance and view detailed analytics
-        </p>
-      </div>
-    </div>
+    <LazyTipsPredictModal v-if="modalTip" :tip="modalTip" @close="modalTip = null" @done="done" />
   </div>
 </template>
-
-<script setup lang="ts">
-definePageMeta({
-  layout: "default",
-  middleware: "auth", // Only logged-in users can access
-});
-
-const authStore = useAuthStore();
-
-// Computed properties
-const displayName = computed(() => {
-  if (authStore.user?.email) {
-    return authStore.user.email.split("@")[0];
-  }
-  if (authStore.user?.phoneNumber) {
-    return authStore.user.phoneNumber;
-  }
-  return "User";
-});
-
-const userContact = computed(() => {
-  return authStore.user?.email || authStore.user?.phoneNumber || "N/A";
-});
-
-const memberSince = computed(() => {
-  if (!authStore.user?.createdAt) return "N/A";
-
-  const date = new Date(authStore.user.createdAt);
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-});
-
-const vipExpiry = computed(() => {
-  if (!authStore.user?.vipExpiresAt) return "N/A";
-
-  const date = new Date(authStore.user.vipExpiresAt);
-  return date.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-});
-</script>

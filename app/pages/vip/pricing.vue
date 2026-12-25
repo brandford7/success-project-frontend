@@ -1,375 +1,147 @@
-<template>
-  <div class="max-w-7xl mx-auto px-4 py-12">
-    <!-- Header -->
-    <div class="text-center mb-12">
-      <h1 class="text-4xl font-bold text-gray-900 mb-4">
-        Choose Your VIP Plan
-      </h1>
-      <p class="text-xl text-gray-600">
-        Get access to premium betting tips and analysis
-      </p>
-    </div>
-
-    <!-- Payment Gateway Selector -->
-    <div class="max-w-3xl mx-auto mb-12">
-      <h2 class="text-2xl font-bold text-gray-900 mb-4 text-center">
-        Select Payment Method
-      </h2>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <button
-          v-for="gateway in paymentGateways"
-          :key="gateway.id"
-          @click="selectedGateway = gateway.id"
-          :class="[
-            'p-6 border-2 rounded-lg transition-all',
-            selectedGateway === gateway.id
-              ? 'border-blue-600 bg-blue-50 shadow-lg'
-              : 'border-gray-200 hover:border-gray-300 hover:shadow-md',
-          ]"
-        >
-          <div class="text-center">
-            <div class="text-4xl mb-3">{{ gateway.icon }}</div>
-            <h3 class="font-bold text-gray-900 mb-1">{{ gateway.name }}</h3>
-            <p class="text-sm text-gray-600 mb-2">{{ gateway.description }}</p>
-            <p class="text-xs text-gray-500">{{ gateway.fees }}</p>
-          </div>
-        </button>
-      </div>
-
-      <!-- Selected Gateway Info -->
-      <div v-if="selectedGatewayInfo" class="mt-6 p-4 bg-gray-50 rounded-lg">
-        <div class="flex items-start gap-3">
-          <div class="text-2xl">ℹ️</div>
-          <div class="flex-1">
-            <p class="font-semibold text-gray-900 mb-1">
-              {{ selectedGatewayInfo.name }} Details
-            </p>
-            <ul class="text-sm text-gray-600 space-y-1">
-              <li>
-                • <strong>Currencies:</strong>
-                {{ selectedGatewayInfo.currencies.join(", ") }}
-              </li>
-              <li>
-                • <strong>Best for:</strong>
-                {{ selectedGatewayInfo.regions.join(", ") }}
-              </li>
-              <li>
-                • <strong>Processing:</strong>
-                {{ selectedGatewayInfo.processingTime }}
-              </li>
-            </ul>
-            <!-- ✅ Show crypto notice -->
-            <div
-              v-if="selectedGateway === 'crypto'"
-              class="mt-3 p-3 bg-orange-50 border border-orange-200 rounded"
-            >
-              <p class="text-sm text-orange-800">
-                ⚠️ <strong>Note:</strong> Crypto payments have a 10 USD minimum.
-                Daily plan (₵50) is not available.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- VIP Plans -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-12">
-      <div
-        v-for="plan in filteredPlans"
-        :key="plan.id"
-        :class="[
-          'bg-white rounded-lg shadow-md p-6 border-2 transition-all',
-          plan.popular
-            ? 'border-blue-600 transform scale-105 relative'
-            : 'border-gray-200 hover:shadow-lg',
-        ]"
-      >
-        <!-- Popular Badge -->
-        <div
-          v-if="plan.popular"
-          class="absolute -top-4 left-1/2 transform -translate-x-1/2"
-        >
-          <span
-            class="bg-blue-600 text-white px-4 py-1 rounded-full text-sm font-semibold"
-          >
-            Most Popular
-          </span>
-        </div>
-
-        <!-- Plan Name -->
-        <h3 class="text-2xl font-bold text-gray-900 mb-2">{{ plan.name }}</h3>
-
-        <!-- Price -->
-        <div class="mb-6">
-          <span class="text-4xl font-bold text-gray-900"
-            >₵{{ plan.price }}</span
-          >
-          <span class="text-gray-600"> / {{ plan.duration }} days</span>
-        </div>
-
-        <!-- Savings -->
-        <p v-if="plan.savings" class="text-green-600 font-semibold mb-4">
-          {{ plan.savings }}
-        </p>
-
-        <!-- Features -->
-        <ul class="space-y-3 mb-6">
-          <li
-            v-for="(feature, index) in plan.features"
-            :key="index"
-            class="flex items-start text-gray-700"
-          >
-            <svg
-              class="w-5 h-5 text-green-500 mr-2 flex-shrink-0"
-              fill="currentColor"
-              viewBox="0 0 20 20"
-            >
-              <path
-                fill-rule="evenodd"
-                d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                clip-rule="evenodd"
-              />
-            </svg>
-            <span class="text-sm">{{ feature }}</span>
-          </li>
-        </ul>
-
-        <!-- Upgrade Button -->
-        <button
-          @click="handleUpgrade(plan)"
-          :disabled="upgradingPlanId === plan.id"
-          :class="[
-            'w-full py-3 rounded-lg font-semibold transition-colors',
-            plan.popular
-              ? 'bg-blue-600 text-white hover:bg-blue-700'
-              : 'bg-gray-900 text-white hover:bg-gray-800',
-            upgradingPlanId === plan.id && 'opacity-50 cursor-not-allowed',
-          ]"
-        >
-          <span v-if="upgradingPlanId !== plan.id">Get Started</span>
-          <span v-else class="flex items-center justify-center">
-            <svg class="animate-spin h-5 w-5 mr-2" viewBox="0 0 24 24">
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-                fill="none"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            Processing...
-          </span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Trust Badges -->
-    <div class="text-center">
-      <p class="text-gray-600 mb-4">Secure payment powered by:</p>
-      <div class="flex justify-center items-center gap-8 flex-wrap">
-        <div
-          v-if="selectedGateway === 'paystack'"
-          class="text-gray-500 font-semibold"
-        >
-          Paystack 🔒
-        </div>
-          <div v-if="selectedGateway === 'kora'" class="text-gray-500 font-semibold">Kora 🔒</div>
-        <div
-          v-if="selectedGateway === 'crypto'"
-          class="text-gray-500 font-semibold"
-        >
-          NOWPayments 🔒
-        </div>
-      </div>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
-import { VipDuration, type VipPlan } from "~/types/vip";
-import { PaymentGateway, type PaymentGatewayOption } from "~/types/payment";
+import { toast } from "@hoppscotch/vue-sonner";
+import type { Plan } from "~/types/billing";
 
-definePageMeta({
-  layout: "default",
-  middleware: "auth",
+const auth = useAuthStore();
+const api = useApiServices();
+useSeoMeta({
+  title: "VIP plans and pricing",
+  description: "VIP plans for every premium football pick with its reasoning. Pay with MoMo or card through Paystack, Korapay or crypto. Cancel any time.",
 });
 
-const authStore = useAuthStore();
-const router = useRouter();
+const { data: plans, error, refresh, pending } = await useAsyncData("plans", () => api.billing.plans());
+const sorted = computed<Plan[]>(() => [...(plans.value ?? [])].sort((a, b) => a.priceMinor - b.priceMinor));
 
-const selectedGateway = ref<PaymentGateway>(PaymentGateway.PAYSTACK);
-const upgradingPlanId = ref<string | null>(null);
+const selected = ref<Plan | null>(null);
+const gateway = ref<"paystack" | "kora" | "crypto">("paystack");
+const paying = ref(false);
+const failure = ref("");
+const gateways = [
+  { id: "paystack", name: "Paystack", desc: "Card or mobile money" },
+  { id: "kora", name: "Korapay", desc: "Card or bank transfer" },
+  { id: "crypto", name: "Crypto", desc: "Paid in USD" },
+] as const;
 
-// Payment Gateway Options
-const paymentGateways: PaymentGatewayOption[] = [
-  {
-    id: PaymentGateway.PAYSTACK,
-    name: "Paystack",
-    description: "Card, Mobile Money",
-    icon: "💳",
-    currencies: ["GHS", "NGN", "USD", "ZAR"],
-    regions: ["Ghana", "Nigeria", "South Africa", "Kenya"],
-    fees: "1.95% + ₵0.50",
-    processingTime: "Instant",
-  },
-  {
-    id: PaymentGateway.KORA,
-    name: "Kora",
-    description: "Card, Bank Transfer",
-    icon: "🏦",
-    currencies: ["GHS", "NGN", "KES"],
-    regions: ["Ghana", "Nigeria", "Kenya"],
-    fees: "1.5% + ₵1.00",
-    processingTime: "Instant",
-  },
-  {
-    id: PaymentGateway.CRYPTO,
-    name: "Crypto",
-    description: "BTC, ETH, USDT",
-    icon: "₿",
-    currencies: ["BTC", "ETH", "USDT", "300+ coins"],
-    regions: ["Worldwide", "India", "Europe", "Asia"],
-    fees: "0.5% - 1%",
-    processingTime: "10-30 minutes",
-  },
-];
+// NOWPayments refuses payments under USD 5. Plans are priced in local currency and converted by the backend at checkout,
+// so crypto is offered only from a safe local-currency floor (configurable: NUXT_PUBLIC_CRYPTO_MIN_MINOR_<CUR>).
+const config = useRuntimeConfig();
+const CRYPTO_MIN_MINOR: Record<string, number> = { GHS: Number(config.public.cryptoMinMinorGhs) || 7500, USD: 500 };
+const cryptoOk = (p: Plan | null) => !!p && p.priceMinor >= (CRYPTO_MIN_MINOR[p.currency] ?? 0);
+const cryptoFrom = computed(() => sorted.value.find((p) => cryptoOk(p))?.name ?? null);
+watch(selected, (p) => { if (gateway.value === "crypto" && !cryptoOk(p)) gateway.value = "paystack"; });
 
-const selectedGatewayInfo = computed(() =>
-  paymentGateways.find((g) => g.id === selectedGateway.value),
-);
+// the three headline plans are chosen by DURATION (1 day, 1 month, 3 months), never by price order, so any other
+// plan the backend lists (longer plans, or a test plan) goes behind "Longer plans" instead of displacing them
+const months = (p: Plan) => (p.interval === "day" ? p.intervalCount / 30 : p.interval === "week" ? (p.intervalCount * 7) / 30 : p.interval === "year" ? p.intervalCount * 12 : p.intervalCount);
+const HEADLINE = [["day", 1], ["month", 1], ["month", 3]] as const;
+const shown = computed(() => HEADLINE.map(([i, n]) => (plans.value ?? []).filter((p) => p.interval === i && (p.intervalCount || 1) === n).sort((a, b) => a.priceMinor - b.priceMinor)[0]).filter(Boolean) as Plan[]);
+const longer = computed(() => (plans.value ?? []).filter((p) => !shown.value.includes(p)).sort((a, b) => months(a) - months(b) || a.priceMinor - b.priceMinor));
+const showLonger = ref(false);
 
-// All plans
-const allPlans: VipPlan[] = [
-  {
-    id: "daily",
-    name: "Daily",
-    duration: VipDuration.ONE_DAY,
-    price: 50,
-    features: [
-      "All VIP tips",
-      "Detailed analysis",
-      "Priority support",
-      "No ads",
-    ],
-  },
-  {
-    id: "1-month",
-    name: "1 Month",
-    duration: VipDuration.ONE_MONTH,
-    price: 500,
-    features: [
-      "All Daily features",
-      "30 days access",
-      "Save ₵1,000",
-      "Best for new users",
-    ],
-    popular: false,
-  },
-  {
-    id: "3-months",
-    name: "3 Months",
-    duration: VipDuration.THREE_MONTHS,
-    price: 1000,
-    features: [
-      "All Monthly features",
-      "90 days access",
-      "Save ₵500",
-      "Great value",
-    ],
-    popular: true,
-    savings: "Save ₵500 (33% off)",
-  },
-  {
-    id: "6-months",
-    name: "6 Months",
-    duration: VipDuration.SIX_MONTHS,
-    price: 2000,
-    features: [
-      "All 3-Month features",
-      "180 days access",
-      "Save ₵1,000",
-      "Premium support",
-    ],
-    savings: "Save ₵1,000 (33% off)",
-  },
-  {
-    id: "1-year",
-    name: "1 Year",
-    duration: VipDuration.ONE_YEAR,
-    price: 4000,
-    features: [
-      "All 6-Month features",
-      "365 days access",
-      "Save ₵2,000",
-      "Maximum value",
-    ],
-    savings: "Save ₵2,000 (33% off)",
-  },
-];
-
-// ✅ Filter plans based on selected gateway
-const filteredPlans = computed(() => {
-  if (selectedGateway.value === PaymentGateway.CRYPTO) {
-    // Remove daily plan for crypto (below $5 minimum)
-    return allPlans.filter((plan) => plan.id !== "daily");
-  }
-  return allPlans;
+onMounted(() => {
+  auth.hydrate();
+  selected.value = shown.value.find((p) => p.isPopular) ?? shown.value[1] ?? shown.value[0] ?? null;
 });
 
-const handleUpgrade = async (plan: VipPlan) => {
-  if (!authStore.isAuthenticated) {
-    router.push("/auth/login");
-    return;
-  }
+const checkout = ref<{ url: string; reference: string; gateway: string } | null>(null);
 
-  if (upgradingPlanId.value) {
-    return;
-  }
-
-  upgradingPlanId.value = plan.id;
-
+async function pay() {
+  failure.value = "";
+  if (!selected.value) return;
+  if (!auth.isAuthenticated) return navigateTo({ path: "/auth/login", query: { redirect: "/vip/pricing" } });
+  // Popup blockers only allow tabs opened synchronously in the click, so open it before awaiting the API.
+  let tab: Window | null = null;
   try {
-    const { $api } = useNuxtApp();
-
-    console.log("=== UPGRADE DEBUG ===");
-    console.log("Plan:", plan.name);
-    console.log("Duration:", plan.duration);
-    console.log("Gateway:", selectedGateway.value);
-
-    // Initialize payment with selected gateway
-    const response = await $api.post("/payments/initialize", {
-      duration: Number(plan.duration),
-      gateway: selectedGateway.value,
-    });
-
-    const data = response.data;
-    console.log("Payment initialized:", data);
-
-    // Store gateway and reference in localStorage for callback
-    localStorage.setItem("payment_gateway", selectedGateway.value);
-    localStorage.setItem("payment_reference", data.reference);
-
-    // Redirect to payment page
-    window.location.href = data.authorizationUrl;
-  } catch (error: any) {
-    console.error("Payment initialization failed:", error);
-
-    // ✅ Show user-friendly error message
-    const errorMessage =
-      error.response?.data?.message ||
-      "Failed to initialize payment. Please try again.";
-    alert(errorMessage);
-
-    upgradingPlanId.value = null;
+    tab = window.open("", "_blank");
+    if (tab) tab.document.title = "Opening secure checkout…";
+  } catch {}
+  paying.value = true;
+  try {
+    // strict DTO: exactly { planCode, gateway }
+    const r = await api.billing.initialize(selected.value.code, gateway.value);
+    const record = JSON.stringify({ reference: r.reference, gateway: r.gateway });
+    // localStorage too: the gateway returns the user to the new tab, which has its own sessionStorage
+    try { sessionStorage.setItem("ssb.pay", record); localStorage.setItem("ssb.pay", record); } catch {}
+    const dest = new URL(r.authorizationUrl, window.location.origin);
+    // never navigate to javascript:/data: or plain-http gateways
+    if (dest.protocol !== "https:" && !(dest.protocol === "http:" && dest.hostname === "localhost")) throw new Error("Unexpected checkout URL");
+    if (tab && !tab.closed) {
+      tab.opener = null;
+      tab.location.replace(dest.toString());
+      checkout.value = { url: dest.toString(), reference: r.reference, gateway: r.gateway };
+      toast.message("Secure checkout opened in a new tab");
+      paying.value = false;
+    } else {
+      toast.message("Redirecting to secure checkout…");
+      window.location.assign(dest.toString());
+    }
+  } catch (e: any) {
+    try { tab?.close(); } catch {}
+    failure.value = apiMessage(e, "Could not start checkout. Please try again.");
+    paying.value = false;
   }
-};
+}
 </script>
+
+<template>
+  <!-- page root is not a div: sections below are measured as sections (Hallmark render tier) -->
+  <article>
+    <section class="pitch-bg" aria-label="Page header">
+      <div class="container-page py-6">
+        <h1 class="text-3xl font-extrabold sm:text-4xl">VIP plans</h1>
+        <p class="hero-muted mt-1 max-w-xl">Every VIP pick, with odds and reasoning.</p>
+      </div>
+    </section>
+
+    <section class="container-page py-6">
+
+      <div v-if="auth.hasActiveVip" class="vip-scope mt-6 rounded-card border p-4">
+        <p class="font-semibold">You are a VIP member. Manage or renew from <NuxtLink to="/profile#membership" class="underline">your profile</NuxtLink>.</p>
+      </div>
+
+      <UiSkeleton v-if="pending && !plans" class="mt-8" :lines="4" height="3rem" />
+      <UiEmptyState v-else-if="error" class="mt-8" title="Plans did not load" text="Try again in a moment." icon="alert"><UiButton @click="refresh()">Retry</UiButton></UiEmptyState>
+      <template v-else>
+        <div class="mt-8 grid gap-4 md:grid-cols-3">
+          <BillingPlanCard v-for="p in shown" :key="p.id" :plan="p" :badge="p.isPopular ? 'Recommended' : null" :selected="selected?.id === p.id" @select="selected = $event" />
+        </div>
+        <div v-if="longer.length" class="mt-4">
+          <button type="button" class="btn btn-ghost min-h-tap" :aria-expanded="showLonger" aria-controls="longer-plans" @click="showLonger = !showLonger"><UiIcon :name="showLonger ? 'chevronDown' : 'chevronRight'" :size="16" />Longer plans</button>
+          <div v-if="showLonger" id="longer-plans" class="mt-3 grid gap-4 md:grid-cols-3">
+            <BillingPlanCard v-for="p in longer" :key="p.id" :plan="p" :badge="p.isPopular ? 'Recommended' : null" :selected="selected?.id === p.id" @select="selected = $event" />
+          </div>
+        </div>
+      </template>
+
+      <section v-if="selected" class="vip-scope mx-auto mt-8 max-w-2xl rounded-card border p-5 sm:p-6" aria-labelledby="checkout-h">
+        <h2 id="checkout-h" class="text-xl font-extrabold">Pay for {{ selected.name }}</h2>
+        <fieldset class="mt-4">
+          <legend class="label">Payment method</legend>
+          <div class="space-y-2" role="radiogroup">
+            <label v-for="g in gateways" :key="g.id" class="flex min-h-tap cursor-pointer items-center gap-3 rounded-lg border px-3 py-2" :class="[gateway === g.id ? 'border-gold' : 'border-line', g.id === 'crypto' && !cryptoOk(selected) ? 'cursor-not-allowed opacity-60' : '']">
+              <input v-model="gateway" type="radio" name="gateway" :value="g.id" class="h-5 w-5" :disabled="g.id === 'crypto' && !cryptoOk(selected)" />
+              <span><span class="block font-semibold">{{ g.name }}</span><span class="block text-sm text-muted">{{ g.id === "crypto" && !cryptoOk(selected) ? (cryptoFrom ? `Crypto is available on plans from ${cryptoFrom}` : "Not available for this plan") : g.desc }}</span></span>
+            </label>
+          </div>
+        </fieldset>
+        <p v-if="failure" role="alert" class="mt-3 rounded-lg border border-lost bg-surface p-2 text-sm">{{ failure }}</p>
+        <div v-if="checkout" class="mt-4 rounded-lg border border-line p-4" role="status" aria-live="polite">
+          <p class="flex items-center gap-2 font-semibold"><UiIcon name="externalLink" :size="18" class="text-gold" />Complete your payment in the new tab</p>
+          <p class="mt-1 text-sm text-muted">VIP starts as soon as the gateway confirms the payment. Crypto can take a few minutes to confirm.</p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <a :href="checkout.url" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">Reopen checkout</a>
+            <UiButton variant="gold" @click="navigateTo({ path: '/vip/callback', query: { gateway: checkout.gateway, reference: checkout.reference } })">I’ve paid, check status</UiButton>
+            <button type="button" class="btn btn-ghost" @click="checkout = null">Change plan or method</button>
+          </div>
+        </div>
+        <UiButton v-else class="mt-5" block size="lg" variant="gold" :loading="paying" @click="pay">{{ auth.isAuthenticated ? "Continue to payment" : "Sign in to subscribe" }}</UiButton>
+        <p class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+          <span class="inline-flex items-center gap-1.5"><UiIcon name="shieldCheck" :size="16" class="text-gold" />Secure checkout in a new tab</span>
+          <span class="inline-flex items-center gap-1.5"><UiIcon name="rotateCcw" :size="16" class="text-gold" />Cancel any time</span>
+          <span class="badge-18">18+</span>
+        </p>
+      </section>
+      <div class="mt-12 border-t border-line pt-6"><TipsRecordPanel data-key="pricing-record" /></div>
+    </section>
+  </article>
+</template>

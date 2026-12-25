@@ -1,174 +1,59 @@
+<script setup lang="ts">
+definePageMeta({ middleware: "auth" });
+useSeoMeta({ title: "Verifying payment", robots: "noindex" });
+
+const route = useRoute();
+const auth = useAuthStore();
+const api = useApiServices();
+const state = ref<"verifying" | "ok" | "pending" | "error">("verifying");
+const message = ref("");
+const sub = ref<any>(null);
+const ctx = reactive({ reference: "", gateway: "" });
+
+const q = (v: unknown) => (Array.isArray(v) ? String(v[0] ?? "") : typeof v === "string" ? v : "");
+
+async function verify() {
+  state.value = "verifying";
+  let stored: any = {};
+  try { stored = JSON.parse(sessionStorage.getItem("ssb.pay") || localStorage.getItem("ssb.pay") || "{}"); } catch {}
+  ctx.gateway = q(route.query.gateway) || stored.gateway || "";
+  ctx.reference = q(route.query.reference) || q(route.query.trxref) || stored.reference || "";
+  if (!ctx.gateway || !ctx.reference) {
+    state.value = "error";
+    message.value = "We could not find your payment reference. If you were charged, contact support with your receipt.";
+    return;
+  }
+  try {
+    const r = await api.billing.verify(ctx.reference.trim(), ctx.gateway.trim());
+    message.value = r.message;
+    if (r.verified) {
+      sub.value = r.subscription ?? null;
+      state.value = "ok";
+      try { sessionStorage.removeItem("ssb.pay"); localStorage.removeItem("ssb.pay"); } catch {}
+      await auth.fetchUser();
+      setTimeout(() => navigateTo("/vip/success"), 1200);
+    } else {
+      // gateway may not have confirmed yet (webhook lag): let the user retry
+      state.value = "pending";
+    }
+  } catch (e: any) {
+    state.value = "error";
+    message.value = apiMessage(e, "We could not verify this payment. If you were charged, contact support.");
+  }
+}
+onMounted(verify);
+</script>
+
 <template>
-  <div class="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-    <div class="max-w-md w-full">
-      <!-- Loading State -->
-      <div v-if="verifying" class="text-center">
-        <div class="mb-6">
-          <svg class="animate-spin h-16 w-16 text-blue-600 mx-auto" viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-          </svg>
-        </div>
-        <h2 class="text-2xl font-bold text-gray-900 mb-2">Verifying Payment</h2>
-        <p class="text-gray-600">Please wait while we confirm your payment...</p>
-      </div>
-
-      <!-- Success State -->
-      <div v-else-if="success" class="text-center">
-        <div class="mb-6">
-          <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
-            <svg class="w-10 h-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-            </svg>
-          </div>
-        </div>
-        <h2 class="text-2xl font-bold text-gray-900 mb-2">Payment Successful!</h2>
-        <p class="text-gray-600 mb-6">Your VIP access has been activated.</p>
-        <NuxtLink
-          to="/dashboard"
-          class="inline-block bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors font-semibold"
-        >
-          Go to Dashboard
-        </NuxtLink>
-      </div>
-
-      <!-- Error State -->
-      <div v-else-if="error" class="text-center">
-        <div class="mb-6">
-          <div class="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto">
-            <svg class="w-10 h-10 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-            </svg>
-          </div>
-        </div>
-        <h2 class="text-2xl font-bold text-gray-900 mb-2">Payment Failed</h2>
-        <p class="text-gray-600 mb-6">{{ errorMessage }}</p>
-        
-        <NuxtLink
-          to="/vip/pricing"
-          class="inline-block bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors font-semibold"
-        >
-          Try Again
-        </NuxtLink>
-      </div>
+  <div class="container-page max-w-lg py-16 text-center" aria-live="polite">
+    <h1 class="text-2xl font-extrabold">Payment status</h1>
+    <div v-if="state === 'verifying'" class="mt-6"><UiSkeleton :lines="2" height="1.25rem" /><p class="mt-3 text-muted">Checking your payment with the gateway…</p></div>
+    <div v-else-if="state === 'ok'" class="vip-scope mt-6 rounded-card border p-6"><UiIcon name="circleCheck" :size="36" class="mx-auto text-gold" /><p class="mt-2 text-lg font-extrabold">{{ message || "Payment confirmed" }}</p><p v-if="sub?.status" class="mt-1 flex justify-center"><UiStatusPill kind="membership" :status="sub.status" /></p></div>
+    <div v-else class="card card-pad mt-6">
+      <UiIcon :name="state === 'pending' ? 'clock' : 'alert'" :size="36" class="mx-auto" :class="state === 'pending' ? 'text-pending' : 'text-lost'" />
+      <p class="mt-2 text-lg font-extrabold">{{ state === "pending" ? "Payment not confirmed yet" : "We could not confirm this payment" }}</p>
+      <p class="mt-1 text-sm text-muted">{{ message }}</p>
+      <div class="mt-4 flex flex-wrap justify-center gap-2"><UiButton @click="verify">Check again</UiButton><UiButton variant="secondary" to="/vip/pricing">Back to plans</UiButton></div>
     </div>
   </div>
 </template>
-
-<script setup lang="ts">
-import type { LocationQueryValue } from 'vue-router'
-
-definePageMeta({
-  layout: false,
-  middleware: [],
-})
-
-const route = useRoute()
-const authStore = useAuthStore()
-
-const verifying = ref(true)
-const success = ref(false)
-const error = ref(false)
-const errorMessage = ref('')
-
-// ✅ Helper function to extract string from query param
-const getQueryParam = (value: LocationQueryValue | LocationQueryValue[]): string => {
-  if (Array.isArray(value)) {
-    return value[0] || ''
-  }
-  return value || ''
-}
-
-onMounted(async () => {
-  if (!authStore.isAuthenticated) {
-    console.log('User not authenticated, attempting to fetch user...')
-    try {
-      await authStore.fetchUser()
-    } catch (err) {
-      console.error('Failed to fetch user, redirecting to login...')
-      const fullPath = window.location.href
-      navigateTo(`/auth/login?redirect=${encodeURIComponent(fullPath)}`)
-      return
-    }
-  }
-
-  await verifyPayment()
-})
-
-const verifyPayment = async () => {
-  try {
-    const { $api } = useNuxtApp()
-
-    // Get gateway - use helper function
-    let gateway = getQueryParam(route.query.gateway)
-    if (!gateway) {
-      gateway = localStorage.getItem('payment_gateway') || ''
-    }
-
-    // Get reference - use helper function
-    let reference = ''
-    if (gateway === 'paystack') {
-      reference = getQueryParam(route.query.reference || route.query.trxref)
-    } else {
-      reference = getQueryParam(route.query.reference)
-    }
-
-    // Fallback to localStorage
-    if (!reference) {
-      reference = localStorage.getItem('payment_reference') || ''
-    }
-
-    console.log('=== VERIFICATION DEBUG ===')
-    console.log('Gateway:', gateway)
-    console.log('Reference:', reference)
-    console.log('User:', authStore.user?.id)
-
-    if (!gateway) {
-      throw new Error('Payment gateway not found. Please try the payment again.')
-    }
-
-    if (!reference) {
-      throw new Error('Payment reference not found. Please try the payment again.')
-    }
-
-    // Verify payment
-    const response = await $api.get('/payments/verify', {
-      params: {
-        reference: reference.trim(),
-        gateway: gateway.trim(),
-      },
-    })
-
-    console.log('Verification successful:', response.data)
-
-    if (response.data.verified) {
-      success.value = true
-      await authStore.fetchUser()
-      localStorage.removeItem('payment_gateway')
-      localStorage.removeItem('payment_reference')
-    } else {
-      error.value = true
-      errorMessage.value = response.data.message || 'Payment could not be verified'
-    }
-  } catch (err: any) {
-    console.error('=== VERIFICATION ERROR ===')
-    console.error('Error:', err)
-    console.error('Response:', err.response?.data)
-    
-    error.value = true
-    
-    if (err.response?.status === 401) {
-      errorMessage.value = 'Session expired. Please log in and try again.'
-    } else if (err.response?.data?.message) {
-      errorMessage.value = err.response.data.message
-    } else if (err.message) {
-      errorMessage.value = err.message
-    } else {
-      errorMessage.value = 'Failed to verify payment. Please contact support.'
-    }
-  } finally {
-    verifying.value = false
-  }
-}
-</script>
-

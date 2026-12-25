@@ -41,21 +41,18 @@ export const useTipsStore = defineStore("tips", {
       try {
         const { $api } = useNuxtApp();
 
-        console.log("Fetching tips with query:", query); // Debug log
 
         const { data } = await $api.get<PaginatedTipsResponse>("/tips", {
           params: query,
         });
 
-        console.log("Tips response:", data); // Debug log
 
         this.tips = data.data;
         this.pagination = data.meta;
 
         return data;
       } catch (error: any) {
-        console.error("Error fetching tips:", error); // Debug log
-        this.error = error.response?.data?.message || "Failed to fetch tips";
+        this.error = apiMessage(error, "Failed to fetch tips");
         throw error;
       } finally {
         this.loading = false;
@@ -78,7 +75,7 @@ export const useTipsStore = defineStore("tips", {
         return data;
       } catch (error: any) {
         this.error =
-          error.response?.data?.message || "Failed to fetch VIP tips";
+          apiMessage(error, "Failed to fetch VIP tips");
         throw error;
       } finally {
         this.loading = false;
@@ -97,7 +94,7 @@ export const useTipsStore = defineStore("tips", {
 
         return data;
       } catch (error: any) {
-        this.error = error.response?.data?.message || "Failed to fetch tip";
+        this.error = apiMessage(error, "Failed to fetch tip");
         throw error;
       } finally {
         this.loading = false;
@@ -117,7 +114,7 @@ export const useTipsStore = defineStore("tips", {
 
         return data;
       } catch (error: any) {
-        this.error = error.response?.data?.message || "Failed to create tip";
+        this.error = apiMessage(error, "Failed to create tip");
         throw error;
       } finally {
         this.loading = false;
@@ -145,7 +142,7 @@ export const useTipsStore = defineStore("tips", {
 
         return data;
       } catch (error: any) {
-        this.error = error.response?.data?.message || "Failed to update tip";
+        this.error = apiMessage(error, "Failed to update tip");
         throw error;
       } finally {
         this.loading = false;
@@ -156,6 +153,8 @@ export const useTipsStore = defineStore("tips", {
       id: string,
       status: string,
       resultNotes?: string,
+      homeScore?: number,
+      awayScore?: number,
     ): Promise<Tip> {
       this.loading = true;
       this.error = null;
@@ -164,7 +163,8 @@ export const useTipsStore = defineStore("tips", {
         const { $api } = useNuxtApp();
         const { data } = await $api.patch(`/tips/${id}/status`, {
           status,
-          resultNotes,
+          ...(resultNotes ? { resultNotes } : {}),
+          ...(homeScore !== undefined && awayScore !== undefined ? { homeScore, awayScore } : {}),
         });
 
         // Update the tip in the list if it exists
@@ -181,7 +181,7 @@ export const useTipsStore = defineStore("tips", {
         return data;
       } catch (error: any) {
         this.error =
-          error.response?.data?.message || "Failed to update tip status";
+          apiMessage(error, "Failed to update tip status");
         throw error;
       } finally {
         this.loading = false;
@@ -204,7 +204,7 @@ export const useTipsStore = defineStore("tips", {
           this.currentTip = null;
         }
       } catch (error: any) {
-        this.error = error.response?.data?.message || "Failed to delete tip";
+        this.error = apiMessage(error, "Failed to delete tip");
         throw error;
       } finally {
         this.loading = false;
@@ -224,7 +224,7 @@ export const useTipsStore = defineStore("tips", {
         return data;
       } catch (error: any) {
         this.error =
-          error.response?.data?.message || "Failed to fetch statistics";
+          apiMessage(error, "Failed to fetch statistics");
         throw error;
       } finally {
         this.loading = false;

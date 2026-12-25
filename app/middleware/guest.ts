@@ -1,14 +1,9 @@
-import { useAuthStore } from "~/stores/auth";
+import { readSession } from "~/utils/session";
 
-/**
- * Prevents authenticated users from accessing guest-only pages
- * Usage: Add definePageMeta({ middleware: 'guest' }) to login/register pages
- */
-export default defineNuxtRouteMiddleware((to, from) => {
-  const authStore = useAuthStore();
-
-  // If already authenticated, redirect to home
-  if (authStore.isAuthenticated) {
-    return navigateTo("/");
-  }
+// Reads the stored session directly (does not hydrate the store, so SSR pages still hydrate cleanly).
+// A stale token cannot loop: the dashboard guard clears the session on a definitive refresh rejection and
+// keeps it (without redirecting) on transient failures.
+export default defineNuxtRouteMiddleware(() => {
+  if (import.meta.server) return;
+  if (readSession()?.refreshToken) return navigateTo("/dashboard", { replace: true });
 });
