@@ -20,7 +20,7 @@ async function submit() {
   formError.value = "";
   if (!(await validate())) return;
   try {
-    await auth.login({ identifier: form.identifier.trim(), password: form.password });
+    await auth.login({ identifier: normalizeIdentifier(form.identifier), password: form.password });
     toast.success("Signed in");
     const r = typeof route.query.redirect === "string" && route.query.redirect.startsWith("/") ? route.query.redirect : auth.isAdmin || auth.user?.roles?.includes("admin") ? "/admin" : "/dashboard";
     await navigateTo(r);
@@ -36,7 +36,7 @@ async function submit() {
     <p class="mt-1 text-center text-sm text-muted">Sign in to see your tips and rank.</p>
     <form class="mt-6 space-y-4" novalidate @submit.prevent="submit">
       <div v-if="formError" role="alert" class="rounded-lg bg-lost-soft p-3 text-sm text-lost">{{ formError }}</div>
-      <UiFormField v-model="form.identifier" label="Email or phone number" autocomplete="username" inputmode="email" :error="errors.identifier" required />
+      <UiFormField v-model="form.identifier" label="Email or phone number" autocomplete="username" inputmode="email" hint="For a phone number, include the country code, e.g. +233 24 123 4567 or +91 98765 43210." :error="errors.identifier" required />
       <UiPasswordField v-model="form.password" label="Password" autocomplete="current-password" :error="errors.password" />
       <div class="text-right"><NuxtLink to="/auth/forgot-password" class="text-sm font-semibold text-primary underline-offset-2 hover:underline">Forgot password?</NuxtLink></div>
       <UiButton type="submit" block size="lg" :loading="auth.loading">Sign in</UiButton>

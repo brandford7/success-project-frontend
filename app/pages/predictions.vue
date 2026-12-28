@@ -51,11 +51,11 @@ const summary = computed(() => {
       <ul v-else class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
         <li v-for="p in rows" :key="p.id" class="flex items-center justify-between gap-3 px-3 py-3 sm:px-4">
           <div class="min-w-0">
-            <NuxtLink v-if="p.tip?.id || p.tipId" :to="`/tips/${p.tip?.id || p.tipId}`" class="block truncate font-semibold hover:text-primary">{{ p.tip?.match || "Match" }}</NuxtLink>
+            <NuxtLink v-if="p.tip?.id || p.tipId" :to="p.tip?.id ? tipPath(p.tip) : `/tips/${p.tipId}`" class="block truncate font-semibold hover:text-primary">{{ p.tip?.match || "Match" }}</NuxtLink>
             <p class="mt-0.5 flex flex-wrap gap-x-3 text-sm text-muted">
               <span>Your call: <span class="text-fg">{{ label[p.predictedOutcome] }}</span></span>
               <span v-if="p.predictedHomeScore != null" class="inline-flex items-center gap-1">Exact score <span class="tabular-nums text-fg">{{ p.predictedHomeScore }}</span><UiIcon name="minus" :size="10" /><span class="tabular-nums text-fg">{{ p.predictedAwayScore }}</span></span>
-              <span v-if="p.tip?.kickoffTime">{{ formatDay(new Date(p.tip.kickoffTime)) }}</span>
+              <UiLocalTime v-if="p.tip?.kickoffTime" :value="p.tip.kickoffTime" format="day" />
             </p>
           </div>
           <div class="shrink-0 text-right">

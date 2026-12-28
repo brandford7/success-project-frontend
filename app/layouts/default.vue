@@ -25,16 +25,26 @@ const signedIn = computed(() => mounted.value && auth.isAuthenticated);
 
 const links = computed(() => [
   { to: "/tips", label: "Tips" },
+  // landing pages: shown as the header widens, so the bar never crowds (all three are in the mobile menu and footer)
+  { to: "/tips/today", label: "Today", cls: "flex" },
+  { to: "/results", label: "Results", cls: "hidden lg:flex" },
+  { to: "/tips/leagues", label: "Leagues", cls: "hidden xl:flex" },
   { to: "/leaderboard", label: "Leaderboard" },
   { to: "/vip/pricing", label: "VIP" },
   ...(signedIn.value ? [{ to: "/dashboard", label: "Dashboard" }] : []),
   ...(mounted.value && auth.isAdmin ? [{ to: "/admin", label: "Admin" }] : []),
 ]);
-const isActive = (to: string) => route.path === to || (to !== "/" && route.path.startsWith(to + "/")) || (to === "/tips" && route.path === "/tips");
+// /tips stays active on tip pages, not on the landing pages that have their own nav item (/tips/today, leagues)
+const HUB_PATHS = /^\/tips\/(today|leagues|league\/.+)$/;
+const isActive = (to: string) => {
+  if (to === "/tips") return route.path === "/tips" || (route.path.startsWith("/tips/") && !HUB_PATHS.test(route.path));
+  if (to === "/tips/leagues") return route.path === to || route.path.startsWith("/tips/league/");
+  return route.path === to || (to !== "/" && route.path.startsWith(to + "/"));
+};
 const bottom = computed(() =>
   signedIn.value
     ? [
-        { to: "/tips?date=today", match: "=/tips", label: "Today", icon: "calendarDays" },
+        { to: "/tips/today", match: "=/tips/today", label: "Today", icon: "calendarDays" },
         { to: "/predictions", match: "/predictions", label: "My calls", icon: "target" },
         { to: "/leaderboard", match: "/leaderboard", label: "Ranks", icon: "trophy" },
         { to: auth.hasActiveVip ? "/tips/vip" : "/vip/pricing", match: "|/tips/vip|/vip", label: "VIP", icon: "crown" },
@@ -81,7 +91,7 @@ async function logout() {
         </NuxtLink>
 
         <nav aria-label="Main" class="hidden h-full items-stretch gap-1 md:flex">
-          <NuxtLink v-for="l in links" :key="l.to" :to="l.to" class="relative flex items-center px-3 text-sm font-semibold transition-colors hover:text-primary" :class="isActive(l.to) ? 'text-primary' : 'text-fg'" :aria-current="isActive(l.to) ? 'page' : undefined">
+          <NuxtLink v-for="l in links" :key="l.to" :to="l.to" class="relative items-center px-2.5 text-sm font-semibold transition-colors hover:text-primary lg:px-3" :class="[l.cls ?? 'flex', isActive(l.to) ? 'text-primary' : 'text-fg']" :aria-current="isActive(l.to) ? 'page' : undefined">
             {{ l.label }}<span v-if="isActive(l.to)" class="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-primary" aria-hidden="true" />
           </NuxtLink>
         </nav>
@@ -95,6 +105,7 @@ async function logout() {
               <NuxtLink role="menuitem" to="/profile" class="btn btn-ghost w-full justify-start">Profile and billing</NuxtLink>
               <NuxtLink role="menuitem" to="/predictions" class="btn btn-ghost w-full justify-start">My predictions</NuxtLink>
               <NuxtLink role="menuitem" to="/achievements" class="btn btn-ghost w-full justify-start">Achievements</NuxtLink>
+              <NuxtLink role="menuitem" to="/bookmakers" class="btn btn-ghost w-full justify-start">Bookmakers</NuxtLink>
               <button role="menuitem" type="button" class="btn btn-ghost w-full justify-start border-t border-line" @click="logout"><UiIcon name="logout" :size="18" />Sign out</button>
             </div>
           </div>
@@ -109,7 +120,11 @@ async function logout() {
       <nav v-if="mobileOpen" id="mobile-menu" aria-label="Mobile" class="border-t border-line bg-surface md:hidden">
         <ul class="container-page space-y-1 py-2">
           <li><NuxtLink to="/tips" class="btn btn-ghost w-full justify-start">Tips</NuxtLink></li>
+          <li><NuxtLink to="/tips/today" class="btn btn-ghost w-full justify-start">Today's tips</NuxtLink></li>
+          <li><NuxtLink to="/results" class="btn btn-ghost w-full justify-start">Results</NuxtLink></li>
+          <li><NuxtLink to="/tips/leagues" class="btn btn-ghost w-full justify-start">Leagues</NuxtLink></li>
           <li><NuxtLink to="/vip/pricing" class="btn btn-ghost w-full justify-start">VIP plans</NuxtLink></li>
+          <li><NuxtLink to="/bookmakers" class="btn btn-ghost w-full justify-start">Bookmakers</NuxtLink></li>
           <li v-if="signedIn"><NuxtLink to="/profile" class="btn btn-ghost w-full justify-start">Profile and billing</NuxtLink></li>
           <li v-if="signedIn"><NuxtLink to="/achievements" class="btn btn-ghost w-full justify-start">Achievements</NuxtLink></li>
           <li v-if="mounted && auth.isAdmin"><NuxtLink to="/admin" class="btn btn-ghost w-full justify-start">Admin</NuxtLink></li>

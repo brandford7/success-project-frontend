@@ -3,6 +3,7 @@ import { toast } from "@hoppscotch/vue-sonner";
 import type { Tip } from "~/types/tip";
 import { suggestResult, type SettleResult } from "~/utils/settle";
 import { splitTeams } from "~/utils/tipDrafts";
+import { teamCodes } from "~/utils/adminTips";
 // Settle queue, in bulk: enter the final score per row and the suggested result (from score + pick, for common
 // full-time markets) appears; confirm it or pick another. "Settle N tips" shows a summary first, then settles them
 // in one request and reports each row.
@@ -37,7 +38,9 @@ onMounted(load);
 watch(scope, load);
 
 const teams = (t: Tip) => (splitTeams(t.match) ?? [t.match, ""]) as [string, string];
-const abbr = (t: Tip, i: number) => teams(t)[i].replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase();
+// the team code is a visible label above each score box (placeholders were cut off: "MAN", "MEĽ")
+const codes = (t: Tip) => teamCodes(...teams(t));
+const goalsLabel = (t: Tip, i: 0 | 1) => `${teams(t)[i] || (i ? "Away team" : "Home team")} goals`;
 const started = (t: Tip) => +new Date(t.kickoffTime) < Date.now();
 function sinceKickoff(t: Tip) {
   const h = Math.floor((Date.now() - +new Date(t.kickoffTime)) / 3600e3);
@@ -76,6 +79,14 @@ function suggestion(t: Tip): { status: SettleResult; reason: string } | null {
   const srv = serverSuggest[scoreKey(t.id)];
   if (srv) return srv.status ? { status: srv.status, reason: local?.status === srv.status ? local.reason : "checked by the server" } : null;
   return local;
+}
+// the line under the result control: suggestion, override, or no rule for this market
+function hint(t: Tip): { kind: "suggested" | "changed" | "none"; text: string } | null {
+  const s = suggestion(t);
+  if (s && !overridden(t)) return { kind: "suggested", text: s.reason };
+  if (s && overridden(t)) return { kind: "changed", text: label(s.status) };
+  if (score(drafts[t.id])) return { kind: "none", text: "No suggestion for this market: choose the result" };
+  return null;
 }
 const effective = (t: Tip): "" | SettleResult => drafts[t.id]?.chosen || suggestion(t)?.status || "";
 function rowProblem(t: Tip): string | null {
@@ -153,66 +164,74 @@ const label = (r: string) => r.charAt(0).toUpperCase() + r.slice(1);
 </script>
 
 <template>
-  <div class="pb-28">
+  <div>
     <AdminPageHeader title="Settle tips" :crumbs="[{ to: '/admin', label: 'Admin' }, { label: 'Settle' }]">
       <div class="seg-group grid-cols-2" role="radiogroup" aria-label="Which tips">
         <button type="button" role="radio" class="seg px-3" :aria-checked="scope === 'past'" @click="router.replace({ query: {} })">Past kickoff</button>
         <button type="button" role="radio" class="seg px-3" :aria-checked="scope === 'all'" @click="router.replace({ query: { scope: 'all' } })">All pending</button>
       </div>
     </AdminPageHeader>
-    <p class="mb-3 text-muted">Enter each final score: the result is suggested from the pick for common full-time markets. Check it, change it if needed, then settle them together. Settling scores predictions and cannot be undone here.</p>
+    <p class="mb-3 max-w-[75ch] text-muted"><span class="sm:hidden">Enter the final scores, check the suggested results, then settle them together. This scores predictions and cannot be undone here.</span><span class="hidden sm:inline">Enter each final score: the result is suggested from the pick for common full-time markets. Check it, change it if needed, then settle them together. Settling scores predictions and cannot be undone here.</span></p>
 
     <div class="card overflow-hidden">
       <div v-if="loading" class="space-y-px"><div v-for="i in 5" :key="i" class="skeleton h-16 rounded-none" /></div>
       <UiEmptyState v-else-if="failed" title="Pending tips did not load" icon="alert"><UiButton size="sm" @click="load">Retry</UiButton></UiEmptyState>
       <UiEmptyState v-else-if="!rows.length" title="Nothing waiting" :text="scope === 'past' ? 'Every tip past kickoff is settled.' : 'There are no pending tips.'" icon="listChecks" />
       <ul v-else class="divide-y divide-line">
-        <li v-for="t in rows" :key="t.id" class="px-4 py-3" :class="drafts[t.id].done ? 'bg-surface2' : drafts[t.id].error ? 'bg-lost-soft/40' : ''">
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
-            <div class="min-w-[200px] flex-1">
-              <p class="font-semibold">{{ t.match }} <UiVipBadge v-if="t.isVip" /></p>
-              <p class="flex flex-wrap gap-x-3 text-xs text-muted"><span>{{ t.league }}</span><span>{{ formatPick(t.pick) }} <span class="tabular-nums">@ {{ Number(t.odds).toFixed(2) }}</span></span><span v-if="t.category">{{ formatMarket(t.category) }}</span></p>
-              <p class="text-xs" :class="started(t) ? 'font-semibold text-lost' : 'text-muted'">{{ started(t) ? sinceKickoff(t) : `Kicks off ${formatShortDateTime(t.kickoffTime)} GMT, only Void allowed before kickoff` }}</p>
-            </div>
-            <template v-if="drafts[t.id].done">
-              <p class="flex items-center gap-2 font-semibold" role="status"><UiIcon name="circleCheck" :size="18" class="text-won" />Settled as {{ label(drafts[t.id].done!) }}<span v-if="score(drafts[t.id])" class="tabular-nums text-muted">{{ drafts[t.id].home }}–{{ drafts[t.id].away }}</span></p>
-            </template>
-            <template v-else>
-              <div class="flex items-center gap-1.5" role="group" :aria-label="`Final score, ${t.match}`">
-                <input :value="drafts[t.id].home" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" enterkeyhint="next" class="input w-16 text-center text-lg font-semibold tabular-nums" :placeholder="abbr(t, 0)" :aria-label="`${teams(t)[0] || 'Home'} goals`" @input="setScore(t, 'home', ($event.target as HTMLInputElement).value)" />
-                <UiIcon name="minus" :size="12" class="text-muted" />
-                <input :value="drafts[t.id].away" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" enterkeyhint="done" class="input w-16 text-center text-lg font-semibold tabular-nums" :placeholder="abbr(t, 1)" :aria-label="`${teams(t)[1] || 'Away'} goals`" @input="setScore(t, 'away', ($event.target as HTMLInputElement).value)" />
-              </div>
-              <div>
-                <div class="seg-group grid-cols-3" role="radiogroup" :aria-label="`Result for ${t.match}`">
-                  <button v-for="r in RESULTS" :key="r.v" type="button" role="radio" class="seg min-h-[44px] px-3 disabled:cursor-not-allowed disabled:opacity-50" :class="effective(t) === r.v ? r.on : ''" :aria-checked="effective(t) === r.v" :disabled="!started(t) && r.v !== 'void'" @click="choose(t, r.v)">{{ r.label }}</button>
-                </div>
-                <p class="mt-1 min-h-[1rem] text-xs" aria-live="polite">
-                  <template v-if="suggestion(t) && !overridden(t)"><span class="font-semibold">Suggested</span> from the score: {{ suggestion(t)!.reason }}</template>
-                  <template v-else-if="overridden(t)"><span class="font-semibold text-warning">Changed</span> from the suggested {{ label(suggestion(t)!.status) }}</template>
-                  <template v-else-if="score(drafts[t.id])"><span class="text-muted">No suggestion for this market: choose the result</span></template>
-                </p>
-              </div>
-              <button type="button" class="btn btn-ghost btn-sm" :aria-expanded="drafts[t.id].open" :aria-label="`Note for ${t.match}`" @click="drafts[t.id].open = !drafts[t.id].open"><UiIcon name="edit" :size="16" /></button>
-            </template>
+        <!-- phones: match + note button on top, then score boxes and Won/Lost/Void on one row.
+             sm and up: match | scores | result | note in one row. -->
+        <li v-for="t in rows" :key="t.id" class="settle-row grid gap-x-3 px-4 py-2.5 sm:gap-x-4 sm:py-3" :class="drafts[t.id].done ? 'bg-surface2' : drafts[t.id].error ? 'bg-lost-soft/40' : ''">
+          <div class="min-w-0 [grid-area:info] sm:self-center">
+            <p class="font-semibold leading-snug">{{ t.match }} <UiVipBadge v-if="t.isVip" /></p>
+            <p class="flex flex-wrap gap-x-3 text-xs text-muted"><span>{{ t.league }}</span><span>{{ formatPick(t.pick) }} <span class="tabular-nums">@ {{ Number(t.odds).toFixed(2) }}</span></span><span v-if="t.category" class="hidden sm:inline">{{ formatMarket(t.category) }}</span></p>
+            <p class="text-xs" :class="started(t) ? 'font-semibold text-lost' : 'text-muted'">{{ started(t) ? sinceKickoff(t) : `Kicks off ${formatShortDateTime(t.kickoffTime)} GMT, only Void allowed before kickoff` }}</p>
           </div>
-          <p v-if="rowProblem(t)" class="mt-2 text-xs text-lost">{{ rowProblem(t) }}</p>
-          <p v-if="drafts[t.id].error" class="mt-2 flex items-center gap-1.5 text-sm text-lost" role="alert"><UiIcon name="circleAlert" :size="16" />{{ drafts[t.id].error }}</p>
-          <div v-if="drafts[t.id].open && !drafts[t.id].done" class="mt-3 max-w-xl">
-            <label :for="`n-${t.id}`" class="label">Result note (optional)</label>
-            <textarea :id="`n-${t.id}`" v-model="drafts[t.id].notes" rows="2" class="input input-sm" />
-            <p v-if="t.reasoning" class="mt-2 text-xs text-muted">Reasoning: {{ t.reasoning }}</p>
+          <template v-if="drafts[t.id].done">
+            <p class="mt-2 flex items-center gap-2 font-semibold [grid-area:ctrl] sm:mt-0 sm:self-center" role="status"><UiIcon name="circleCheck" :size="18" class="text-won" />Settled as {{ label(drafts[t.id].done!) }}<span v-if="score(drafts[t.id])" class="tabular-nums text-muted">{{ drafts[t.id].home }}–{{ drafts[t.id].away }}</span></p>
+          </template>
+          <template v-else>
+            <button type="button" class="-mr-2 -mt-1 flex h-11 w-11 items-center justify-center self-start rounded-lg [grid-area:edit] hover:bg-surface2 hover:text-fg sm:m-0 sm:self-center" :class="drafts[t.id].open || drafts[t.id].notes ? 'text-primary' : 'text-muted'" :aria-expanded="drafts[t.id].open" :aria-controls="`nb-${t.id}`" :aria-label="`Result note for ${t.match}`" :title="drafts[t.id].notes ? 'Edit the result note' : 'Add a result note'" @click="drafts[t.id].open = !drafts[t.id].open"><UiIcon name="edit" :size="18" /></button>
+            <div class="mt-2 flex items-end gap-3 [grid-area:ctrl] sm:mt-0 sm:self-center">
+              <div class="flex shrink-0 items-end gap-1" role="group" :aria-label="`Final score, ${t.match}`">
+                <label class="flex flex-col items-center">
+                  <span class="mb-0.5 text-[11px] font-semibold uppercase leading-none tracking-wide text-muted" aria-hidden="true" :title="teams(t)[0]">{{ codes(t)[0] }}</span>
+                  <input :value="drafts[t.id].home" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" enterkeyhint="next" autocomplete="off" class="score-input input h-11 w-12 px-1 text-center text-lg font-semibold tabular-nums sm:w-14" placeholder="0" :aria-label="goalsLabel(t, 0)" :aria-invalid="!!rowProblem(t) || undefined" @input="setScore(t, 'home', ($event.target as HTMLInputElement).value)" />
+                </label>
+                <span class="flex h-11 items-center text-muted" aria-hidden="true"><UiIcon name="minus" :size="12" /></span>
+                <label class="flex flex-col items-center">
+                  <span class="mb-0.5 text-[11px] font-semibold uppercase leading-none tracking-wide text-muted" aria-hidden="true" :title="teams(t)[1]">{{ codes(t)[1] }}</span>
+                  <input :value="drafts[t.id].away" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" enterkeyhint="done" autocomplete="off" class="score-input input h-11 w-12 px-1 text-center text-lg font-semibold tabular-nums sm:w-14" placeholder="0" :aria-label="goalsLabel(t, 1)" :aria-invalid="!!rowProblem(t) || undefined" @input="setScore(t, 'away', ($event.target as HTMLInputElement).value)" />
+                </label>
+              </div>
+              <div class="seg-group min-w-0 flex-1 grid-cols-3 p-0.5 sm:w-[15rem] sm:flex-none" role="radiogroup" :aria-label="`Result for ${t.match}`">
+                <button v-for="r in RESULTS" :key="r.v" type="button" role="radio" class="seg min-h-[44px] px-1 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3" :class="effective(t) === r.v ? r.on : ''" :aria-checked="effective(t) === r.v" :disabled="!started(t) && r.v !== 'void'" @click="choose(t, r.v)">{{ r.label }}</button>
+              </div>
+            </div>
+            <div class="[grid-area:hint] sm:min-h-[1.25rem]" aria-live="polite">
+              <p v-if="hint(t)" class="mt-1 text-xs">
+                <template v-if="hint(t)!.kind === 'suggested'"><span class="font-semibold">Suggested</span> from the score: {{ hint(t)!.text }}</template>
+                <template v-else-if="hint(t)!.kind === 'changed'"><span class="font-semibold text-warning">Changed</span> from the suggested {{ hint(t)!.text }}</template>
+                <span v-else class="text-muted">{{ hint(t)!.text }}</span>
+              </p>
+            </div>
+          </template>
+          <div class="[grid-area:more]">
+            <p v-if="rowProblem(t)" class="mt-1.5 text-xs text-lost">{{ rowProblem(t) }}</p>
+            <p v-if="drafts[t.id].error" class="mt-1.5 flex items-center gap-1.5 text-sm text-lost" role="alert"><UiIcon name="circleAlert" :size="16" />{{ drafts[t.id].error }}</p>
+            <div v-if="drafts[t.id].open && !drafts[t.id].done" :id="`nb-${t.id}`" class="mt-2 max-w-xl pb-1">
+              <label :for="`n-${t.id}`" class="label">Result note (optional)</label>
+              <textarea :id="`n-${t.id}`" v-model="drafts[t.id].notes" rows="2" class="input input-sm" />
+              <p v-if="t.reasoning" class="mt-2 text-xs text-muted">Reasoning: {{ t.reasoning }}</p>
+            </div>
           </div>
         </li>
       </ul>
     </div>
 
-    <div class="action-bar fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur lg:left-52">
-      <div class="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
-        <p class="flex-1 text-sm text-muted" role="status" aria-live="polite">{{ batch.length }} ready to settle<template v-if="settledCount">, {{ settledCount }} settled <button type="button" class="font-semibold text-primary underline" @click="clearSettled">Hide settled</button></template></p>
-        <UiButton :disabled="!batch.length" class="w-full sm:w-auto" @click="confirmOpen = true">Settle {{ batch.length }} {{ batch.length === 1 ? "tip" : "tips" }}</UiButton>
-      </div>
-    </div>
+    <AdminActionBar>
+      <p class="min-w-0 flex-1 text-sm text-muted" role="status" aria-live="polite">{{ batch.length }} ready<span class="hidden sm:inline"> to settle</span><template v-if="settledCount">, {{ settledCount }} settled <button type="button" class="inline-flex min-h-tap items-center font-semibold text-primary underline sm:min-h-0" @click="clearSettled">Hide settled</button></template></p>
+      <UiButton :disabled="!batch.length" @click="confirmOpen = true">Settle {{ batch.length }} {{ batch.length === 1 ? "tip" : "tips" }}</UiButton>
+    </AdminActionBar>
 
     <UiModal :open="confirmOpen" :title="`Settle ${batch.length} ${batch.length === 1 ? 'tip' : 'tips'}?`" @close="confirmOpen = false">
       <p class="text-sm text-muted">Predictions on these tips are scored straight away.</p>
@@ -230,3 +249,18 @@ const label = (r: string) => r.charAt(0).toUpperCase() + r.slice(1);
     </UiModal>
   </div>
 </template>
+
+<style scoped>
+/* phones: info + note button, then the score/result row across, then hints; sm+: one row */
+.settle-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "info edit" "ctrl ctrl" "hint hint" "more more";
+}
+@media (min-width: 640px) {
+  .settle-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "info ctrl edit" "info hint edit" "more more more";
+  }
+}
+.score-input::placeholder { font-weight: 400; color: rgb(var(--muted) / 0.75); }
+</style>

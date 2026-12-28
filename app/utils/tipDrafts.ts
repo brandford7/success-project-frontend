@@ -1,5 +1,5 @@
 // Admin posting tools: quick-post line parser, draft validation and create payloads (tests/tip-drafts.test.ts).
-// All times are GMT (Accra), as "YYYY-MM-DDTHH:mm" for datetime-local inputs.
+// All times are GMT, as "YYYY-MM-DDTHH:mm" for datetime-local inputs.
 import type { Tip } from "~/types/tip";
 import { legacyPickLabel } from "./format";
 import { marketRank } from "./picks";

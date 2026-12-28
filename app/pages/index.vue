@@ -12,9 +12,10 @@ useHead({
   script: [{ type: "application/ld+json", innerHTML: JSON.stringify({ "@context": "https://schema.org", "@type": "WebSite", name: "Success Secrets Bet", url: config.public.siteUrl }) }],
 });
 
-// Client-side, non-blocking (page is prerendered; data must not hold up LCP)
-const { data: upcoming, pending: up } = useAsyncData("home-upcoming", () => api.tips.list({ page: 1, limit: 4, isVip: false, status: "pending" as any }), { server: false, lazy: true });
-const { data: board } = useAsyncData("home-board", () => api.gamification.leaderboard("all_time", 1, 5), { server: false, lazy: true });
+// Public data is in the server HTML (search engines read the next free tips and the leaderboard). The server render is
+// anonymous and the page is SWR-cached for 60 s, so nothing per-user may be fetched here; plans stay client-side.
+const { data: upcoming, pending: up } = useAsyncData("home-upcoming", () => api.tips.list({ page: 1, limit: 4, isVip: false, status: "pending" as any }), { lazy: true });
+const { data: board } = useAsyncData("home-board", () => api.gamification.leaderboard("all_time", 1, 5), { lazy: true });
 const { data: plans } = useAsyncData("home-plans", () => api.billing.plans(), { server: false, lazy: true });
 
 const now = ref<number | null>(null);
@@ -60,7 +61,7 @@ function predict() {
           <div class="ring-reset text-fg">
           <div class="fx-panel min-h-[120px] overflow-hidden rounded-card bg-surface">
             <template v-if="heroTip">
-              <p class="flex flex-wrap items-baseline gap-x-2 bg-surface2 px-4 py-1.5 text-sm"><span class="font-semibold">{{ heroTip.league }}</span><span class="text-xs text-muted">{{ formatDay(new Date(heroTip.kickoffTime)) }}</span><span v-if="heroCountdown" class="ml-auto text-xs font-semibold text-fg">{{ heroCountdown }}</span></p>
+              <p class="flex flex-wrap items-baseline gap-x-2 bg-surface2 px-4 py-1.5 text-sm"><span class="font-semibold">{{ heroTip.league }}</span><UiLocalTime :value="heroTip.kickoffTime" format="day" class="text-xs text-muted" /><span v-if="heroCountdown" class="ml-auto text-xs font-semibold text-fg">{{ heroCountdown }}</span></p>
               <TipsFixtureRow :tip="heroTip" :heading-level="2" marketing @predict="predict" />
             </template>
             <div v-else-if="up" class="space-y-2 p-4"><div class="skeleton h-4 w-1/3" /><div class="skeleton h-6 w-2/3" /><div class="skeleton h-6 w-1/2" /></div>
@@ -78,6 +79,8 @@ function predict() {
         <p class="mt-1 text-sm text-muted">Past results do not predict future ones.</p>
         <NuxtLink to="/tips?view=results" class="mt-2 inline-flex min-h-tap items-center gap-1.5 text-sm font-semibold text-primary underline-offset-2 hover:underline">See every result<UiIcon name="chevronRight" :size="14" /></NuxtLink>
       </div>
+      <!-- one partner offer line (client-loaded, not for VIPs, nothing without a partner) -->
+      <PromoOfferStrip placement="home" />
     </section>
 
     <!-- 3 + 4. Next free tips | Predict and rank -->
@@ -87,7 +90,7 @@ function predict() {
           <h2 id="today-h" class="text-4xl sm:text-5xl">Upcoming free tips</h2>
           <NuxtLink to="/tips" class="inline-flex min-h-tap shrink-0 items-center whitespace-nowrap text-sm font-semibold text-primary underline-offset-2 hover:underline">All tips</NuxtLink>
         </div>
-        <TipsFixtureList v-if="todays.length" :tips="todays" :day-level="3" marketing @predict="predict" />
+        <TipsFixtureList v-if="todays.length" :tips="todays" :day-level="3" marketing :promos="false" @predict="predict" />
         <div v-else-if="up" class="space-y-2"><div v-for="i in 3" :key="i" class="skeleton h-16" /></div>
         <p v-else class="border-y border-line py-4 text-sm text-muted">Nothing else scheduled yet. Check the results while you wait.</p>
       </section>

@@ -64,7 +64,8 @@ export default defineNitroPlugin((nitro) => {
       "default-src 'self'",
       `script-src ${script}`,
       "style-src 'self' 'unsafe-inline'", // Vue :style bindings render style attributes
-      "img-src 'self' data: blob: https:",
+      // partner logos come from the API origin (https: already covers production; listed so an http API in a local demo works too)
+      `img-src ${["'self'", "data:", "blob:", "https:", apiOrigin].filter(Boolean).join(" ")}`,
       "font-src 'self' data:",
       `connect-src ${["'self'", apiOrigin, ...GA_AND_ADS_CONNECT].filter(Boolean).join(" ")}`,
       `frame-src ${ADS_FRAME.join(" ")}`,

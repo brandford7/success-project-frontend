@@ -6,7 +6,7 @@ const auth = useAuthStore();
 const api = useApiServices();
 useSeoMeta({
   title: "VIP plans and pricing",
-  description: "VIP plans for every premium football pick with its reasoning. Pay with MoMo or card through Paystack, Korapay or crypto. Cancel any time.",
+  description: "VIP plans for every premium football pick with its reasoning. Pay by card, mobile money or crypto through Paystack, Korapay or NOWPayments. Cancel any time.",
 });
 
 const { data: plans, error, refresh, pending } = await useAsyncData("plans", () => api.billing.plans());
@@ -19,13 +19,16 @@ const failure = ref("");
 const gateways = [
   { id: "paystack", name: "Paystack", desc: "Card or mobile money" },
   { id: "kora", name: "Korapay", desc: "Card or bank transfer" },
-  { id: "crypto", name: "Crypto", desc: "Paid in USD" },
+  { id: "crypto", name: "Crypto", desc: "Paid in USD, works from any country" },
 ] as const;
 
 // NOWPayments refuses payments under USD 5. Plans are priced in local currency and converted by the backend at checkout,
 // so crypto is offered only from a safe local-currency floor (configurable: NUXT_PUBLIC_CRYPTO_MIN_MINOR_<CUR>).
 const config = useRuntimeConfig();
 const CRYPTO_MIN_MINOR: Record<string, number> = { GHS: Number(config.public.cryptoMinMinorGhs) || 7500, USD: 500 };
+// charging currency for the note under the plans (every plan is charged in its own currency, GHS today)
+const chargeCurrency = computed(() => sorted.value[0]?.currency ?? "GHS");
+const showUsd = computed(() => sorted.value.some((p) => approxUsd(p.priceMinor, p.currency, config.public.usdPerGhs)));
 const cryptoOk = (p: Plan | null) => !!p && p.priceMinor >= (CRYPTO_MIN_MINOR[p.currency] ?? 0);
 const cryptoFrom = computed(() => sorted.value.find((p) => cryptoOk(p))?.name ?? null);
 watch(selected, (p) => { if (gateway.value === "crypto" && !cryptoOk(p)) gateway.value = "paystack"; });
@@ -111,6 +114,11 @@ async function pay() {
             <BillingPlanCard v-for="p in longer" :key="p.id" :plan="p" :badge="p.isPopular ? 'Recommended' : null" :selected="selected?.id === p.id" @select="selected = $event" />
           </div>
         </div>
+        <p v-if="sorted.length" class="mt-4 max-w-2xl text-sm text-muted">
+          <template v-if="chargeCurrency === 'GHS'">Prices are charged in Ghana cedis (GHS). Paying from another country? Your bank or card converts the amount automatically and may add a small fee.</template>
+          <template v-else>Prices are charged in {{ chargeCurrency }}. Your bank or card converts the amount automatically if your account uses another currency.</template>
+          <template v-if="showUsd"> USD amounts are estimates; the final amount depends on your bank's rate.</template>
+        </p>
       </template>
 
       <section v-if="selected" class="vip-scope mx-auto mt-8 max-w-2xl rounded-card border p-5 sm:p-6" aria-labelledby="checkout-h">
@@ -124,6 +132,7 @@ async function pay() {
             </label>
           </div>
         </fieldset>
+        <p class="mt-2 text-sm text-muted">Outside Ghana? Pay by Visa or Mastercard (your bank must allow international online payments) or by crypto, which works from any country.</p>
         <p v-if="failure" role="alert" class="mt-3 rounded-lg border border-lost bg-surface p-2 text-sm">{{ failure }}</p>
         <div v-if="checkout" class="mt-4 rounded-lg border border-line p-4" role="status" aria-live="polite">
           <p class="flex items-center gap-2 font-semibold"><UiIcon name="externalLink" :size="18" class="text-gold" />Complete your payment in the new tab</p>

@@ -9,6 +9,7 @@ const nav = [
   { to: "/admin/tips/pending", label: "Settle", icon: "listChecks", exact: true },
   { to: "/admin/users", label: "Users", icon: "users", exact: false },
   { to: "/admin/subscriptions", label: "Subscriptions", icon: "crown", exact: false },
+  { to: "/admin/promotions", label: "Promotions", icon: "megaphone", exact: false },
   { to: "/admin/vip-management", label: "VIP (legacy)", icon: "history", exact: false },
 ];
 const active = (n: (typeof nav)[number]) => (n.exact ? route.path === n.to : route.path.startsWith(n.to) && (!n.not || !route.path.startsWith(n.not)));

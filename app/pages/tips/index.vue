@@ -85,7 +85,7 @@ const markPredicted = (id: string) => predicted.value.add(id);
           <div v-if="hasMore && tips.length && !lockedVip" class="mt-6 text-center"><UiButton variant="secondary" :loading="loadingMore" @click="more">Load more tips</UiButton></div>
           <section v-if="teasers.length && !auth.hasActiveVip" class="mt-8" aria-labelledby="locked-h">
             <h2 id="locked-h" class="flex items-center gap-2 font-display text-xl"><UiIcon name="lock" />VIP tips today</h2>
-            <TipsFixtureList class="mt-3" :group-by-day="false" :day-level="3" :tips="teasers.map((t) => ({ ...t, isVip: true, pick: '', odds: 0, category: '' }) as any)" />
+            <TipsFixtureList class="mt-3" :group-by-day="false" :day-level="3" :promos="false" :tips="teasers.map((t) => ({ ...t, isVip: true, pick: '', odds: 0, category: '' }) as any)" />
           </section>
         </div>
       </div>

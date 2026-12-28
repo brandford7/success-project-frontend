@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { toast } from "@hoppscotch/vue-sonner";
 import {
-  emptyDraft, validateDraft, hasErrors, isBlankDraft, applyPaste, parsePastedCells, 
+  emptyDraft, isBlankDraft, applyPaste, parsePastedCells,
   type TipDraft, type GridColumn, type DraftField,
 } from "~/utils/tipDrafts";
 import type { Suggestion } from "~/composables/useAdminPosting";
 import { marketOptions } from "~/utils/picks";
+import { gridRowState, gridCounts } from "~/utils/adminTips";
 // Bulk entry: one row per tip. Keyboard first: Tab / Shift+Tab move between cells, Enter adds a row below, pasting
 // cells from a spreadsheet fills the grid from the focused cell. Rows are checked as you type; "Publish N tips" sends
 // every valid row in one request with an idempotency key. On phones each row is a card.
@@ -46,14 +47,10 @@ onMounted(async () => {
 });
 watch(rows, (v) => { try { sessionStorage.setItem(STORE, JSON.stringify(v.filter((r) => !isBlankDraft(r.d)).map((r) => r.d))); } catch {} }, { deep: true });
 
-const checked = computed(() => rows.value.map((r) => {
-  const blank = isBlankDraft(r.d);
-  const issues = blank ? [] : validateDraft(r.d, now.value);
-  if (r.error) issues.unshift({ field: "line", message: r.error, level: "error" });
-  return { r, blank, issues, ok: !blank && !hasErrors(issues) };
-}));
+// odds start empty and are required: a row is ready only when every field checks out (utils/adminTips gridRowState)
+const checked = computed(() => rows.value.map((r) => ({ r, ...gridRowState(r.d, now.value, r.error) })));
 const ready = computed(() => checked.value.filter((c) => c.ok));
-const problems = computed(() => checked.value.filter((c) => !c.blank && !c.ok).length);
+const problems = computed(() => gridCounts(checked.value).problems);
 const cellError = (i: number, f: DraftField) => checked.value[i]?.issues.find((x) => x.field === f)?.message;
 
 function patch(i: number, p: Partial<TipDraft>) { const r = rows.value[i]; r.d = { ...r.d, ...p }; r.error = undefined; }
@@ -115,7 +112,7 @@ const publishLabel = computed(() => `Publish ${ready.value.length} ${ready.value
 </script>
 
 <template>
-  <div class="pb-28">
+  <div>
     <AdminPageHeader title="Bulk tips" :crumbs="[{ to: '/admin', label: 'Admin' }, { to: '/admin/tips', label: 'Tips' }, { label: 'Bulk' }]">
       <UiButton size="sm" variant="secondary" to="/admin/tips/create"><UiIcon name="zap" :size="16" />Quick post</UiButton>
     </AdminPageHeader>
@@ -126,7 +123,7 @@ const publishLabel = computed(() => `Publish ${ready.value.length} ${ready.value
       <table class="w-full min-w-[1100px] border-collapse text-sm" aria-describedby="grid-help">
         <caption class="sr-only">New tips, one row per tip</caption>
         <thead class="bg-surface2 text-left text-xs font-semibold text-muted">
-          <tr><th scope="col" class="w-10 px-2 py-2">#</th><th v-for="h in COLS" :key="h.c" scope="col" class="px-1.5 py-2" :class="h.w">{{ h.label }}</th><th scope="col" class="w-10 px-2"><span class="sr-only">Row actions</span></th></tr>
+          <tr><th scope="col" class="w-10 px-2 py-2">#</th><th v-for="h in COLS" :key="h.c" scope="col" class="px-1.5 py-2" :class="h.w">{{ h.label }}<span v-if="h.c === 'odds'" class="sr-only"> (required)</span></th><th scope="col" class="w-10 px-2"><span class="sr-only">Row actions</span></th></tr>
         </thead>
         <tbody>
           <template v-for="(c, i) in checked" :key="c.r.id">
@@ -141,7 +138,7 @@ const publishLabel = computed(() => `Publish ${ready.value.length} ${ready.value
               <td class="px-1 py-1.5"><AdminComboInput :model-value="c.r.d.league" type="league" :label="`League, row ${i + 1}`" hide-label compact :input-id="cellId(i, 'league')" :invalid="!!cellError(i, 'league')" @update:model-value="(v: string) => patch(i, { league: v })" @select="(s: Suggestion) => patch(i, { league: s.value, ...(s.country ? { country: s.country } : {}) })" @paste="onPaste($event, i, 'league')" /></td>
               <td class="px-1 py-1.5"><AdminComboInput :model-value="c.r.d.pick" type="pick" :label="`Pick, row ${i + 1}`" hide-label compact :input-id="cellId(i, 'pick')" :invalid="!!cellError(i, 'pick')" @update:model-value="(v: string) => patch(i, { pick: v })" @select="(s: Suggestion) => patch(i, { pick: s.value, ...(s.category ? { category: s.category } : {}) })" @paste="onPaste($event, i, 'pick')" /></td>
               <td class="px-1 py-1.5"><select :id="cellId(i, 'category')" class="input input-sm" :value="c.r.d.category" :aria-label="`Market, row ${i + 1}`" @change="patch(i, { category: ($event.target as HTMLSelectElement).value })" @paste="onPaste($event, i, 'category')"><option value="">Market</option><option v-for="m in marketOptions(c.r.d.category)" :key="m" :value="m">{{ m }}</option></select></td>
-              <td class="px-1 py-1.5"><input :id="cellId(i, 'odds')" type="text" inputmode="decimal" class="input input-sm tabular-nums" :class="cellError(i, 'odds') ? 'input-error' : ''" :value="c.r.d.odds" placeholder="1.85" :aria-label="`Odds, row ${i + 1}`" :aria-invalid="!!cellError(i, 'odds') || undefined" @input="patch(i, { odds: ($event.target as HTMLInputElement).value })" @paste="onPaste($event, i, 'odds')" /></td>
+              <td class="px-1 py-1.5"><input :id="cellId(i, 'odds')" type="text" inputmode="decimal" class="input input-sm tabular-nums" :class="cellError(i, 'odds') ? 'input-error' : ''" :value="c.r.d.odds" autocomplete="off" aria-required="true" :aria-label="`Odds, row ${i + 1}`" :aria-invalid="!!cellError(i, 'odds') || undefined" :aria-describedby="cellError(i, 'odds') ? `${cellId(i, 'odds')}-e` : undefined" @input="patch(i, { odds: ($event.target as HTMLInputElement).value })" @paste="onPaste($event, i, 'odds')" /></td>
               <td class="px-1 py-1.5 text-center"><input :id="cellId(i, 'isVip')" type="checkbox" class="mt-2.5 h-5 w-5" :checked="c.r.d.isVip" :aria-label="`VIP, row ${i + 1}`" @change="patch(i, { isVip: ($event.target as HTMLInputElement).checked })" /></td>
               <td class="px-1 py-1.5"><input :id="cellId(i, 'publishAt')" type="datetime-local" class="input input-sm" :class="cellError(i, 'publishAt') ? 'input-error' : ''" :value="c.r.d.publishAt" :aria-label="`Publish at, row ${i + 1}`" :aria-invalid="!!cellError(i, 'publishAt') || undefined" @input="patch(i, { publishAt: ($event.target as HTMLInputElement).value })" @paste="onPaste($event, i, 'publishAt')" /></td>
               <td class="px-1 py-1.5"><button type="button" class="btn btn-ghost btn-sm text-muted" :aria-label="`Remove row ${i + 1}`" @click="removeRow(i)"><UiIcon name="trash" :size="16" /></button></td>
@@ -149,7 +146,7 @@ const publishLabel = computed(() => `Publish ${ready.value.length} ${ready.value
             <tr v-if="!c.blank && c.issues.length">
               <td />
               <td :colspan="COLS.length + 1" class="px-1.5 pb-2 text-xs">
-                <span v-for="(x, n) in c.issues" :key="n" class="mr-3 inline-flex items-center gap-1" :class="x.level === 'error' ? 'text-lost' : 'text-warning'"><UiIcon :name="x.level === 'error' ? 'circleAlert' : 'alert'" :size="12" />{{ x.message }}</span>
+                <span v-for="(x, n) in c.issues" :id="x.field === 'odds' ? `${cellId(i, 'odds')}-e` : undefined" :key="n" class="mr-3 inline-flex items-center gap-1" :class="x.level === 'error' ? 'text-lost' : 'text-warning'"><UiIcon :name="x.level === 'error' ? 'circleAlert' : 'alert'" :size="12" />{{ x.message }}</span>
               </td>
             </tr>
           </template>
@@ -167,11 +164,9 @@ const publishLabel = computed(() => `Publish ${ready.value.length} ${ready.value
       <UiButton size="sm" variant="ghost" @click="clearEmpty">Remove empty rows</UiButton>
     </div>
 
-    <div class="action-bar fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur lg:left-52">
-      <div class="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
-        <p class="flex-1 text-sm text-muted" role="status" aria-live="polite">{{ ready.length }} ready<template v-if="problems">, <span class="font-semibold text-lost">{{ problems }} with problems</span></template></p>
-        <UiButton :disabled="!ready.length" :loading="busy" class="w-full sm:w-auto" @click="publish">{{ publishLabel }}</UiButton>
-      </div>
-    </div>
+    <AdminActionBar>
+      <p class="min-w-0 flex-1 text-sm text-muted" role="status" aria-live="polite">{{ ready.length }} ready<template v-if="problems">, <span class="font-semibold text-lost">{{ problems }} {{ problems === 1 ? "needs" : "need" }} fixing</span></template></p>
+      <UiButton :disabled="!ready.length" :loading="busy" @click="publish">{{ publishLabel }}</UiButton>
+    </AdminActionBar>
   </div>
 </template>

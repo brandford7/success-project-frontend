@@ -1,9 +1,11 @@
-// All dates are shown in day-month order (en-GB) and in GMT (Accra's time zone, no daylight saving).
+// Dates are shown in day-month order (en-GB). Kickoff times are GMT on the server and during hydration, then the
+// visitor's own time zone once the page has mounted (see composables/useViewerTimeZone.ts and components/ui/LocalTime.vue):
+// the server cannot know the visitor's zone, so rendering it there would cause hydration mismatches. `tz` arguments
+// are IANA zone names ("Asia/Kolkata"); undefined means GMT. Admin screens keep GMT for posting.
 // Strings are assembled from formatToParts so they are identical on every ICU build: the Cloudflare Workers runtime
 // renders "Fri, 25 Dec" where Chrome renders "Fri 25 Dec", which caused SSR hydration mismatches on Pages.
 const kickoffFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 function parts(f: Intl.DateTimeFormat, d: Date): Record<string, string> {
   const p: Record<string, string> = {};
@@ -11,10 +13,98 @@ function parts(f: Intl.DateTimeFormat, d: Date): Record<string, string> {
   return p;
 }
 
-/** "Fri 25 Dec, 02:50 GMT" */
-export function formatKickoff(d: Date): string {
-  const p = parts(kickoffFmt, d);
-  return `${p.weekday} ${p.day} ${p.month}, ${p.hour}:${p.minute} GMT`;
+const UTC_ZONES = new Set(["UTC", "Etc/UTC", "Etc/GMT", "GMT", "Etc/Universal", "Etc/Zulu", "Universal", "Zulu"]);
+const fmtCache = new Map<string, Intl.DateTimeFormat>();
+/** Kickoff formatter (weekday, day, month, 24h time, plus year for offset maths) for a zone; undefined = UTC. */
+function zoneFmt(tz?: string): Intl.DateTimeFormat {
+  const key = tz && !UTC_ZONES.has(tz) ? tz : "UTC";
+  let f = fmtCache.get(key);
+  if (!f) {
+    const opts: Intl.DateTimeFormatOptions = { weekday: "short", year: "numeric", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+    try { f = new Intl.DateTimeFormat("en-GB", { ...opts, timeZone: key }); } catch { f = new Intl.DateTimeFormat("en-GB", { ...opts, timeZone: "UTC" }); } // unknown zone: GMT
+    fmtCache.set(key, f);
+  }
+  return f;
+}
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** True when `tz` is a time zone this runtime knows. */
+export function isValidTimeZone(tz: unknown): tz is string {
+  if (typeof tz !== "string" || !tz) return false;
+  try { new Intl.DateTimeFormat("en-GB", { timeZone: tz }); return true; } catch { return false; }
+}
+
+/** The browser's IANA time zone, or undefined on the server / when the runtime does not report a usable one. */
+export function browserTimeZone(): string | undefined {
+  if (typeof window === "undefined") return undefined;
+  try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; return isValidTimeZone(tz) ? tz : undefined; } catch { return undefined; }
+}
+
+/**
+ * Zone to render with when a component sets up: GMT (undefined) on the server and while the client hydrates the
+ * server HTML, the browser zone for components created after hydration (client-side navigation). Components that
+ * hydrated switch to the browser zone in onMounted.
+ */
+export function initialViewerZone(isClient: boolean, isHydrating: boolean, detect: () => string | undefined = browserTimeZone): string | undefined {
+  return isClient && !isHydrating ? detect() : undefined;
+}
+
+/** Minutes ahead of UTC in `tz` at instant `d` (India = 330, New York in winter = -300). */
+export function zoneOffsetMinutes(d: Date, tz?: string): number {
+  const p = parts(zoneFmt(tz), d);
+  const asUtc = Date.UTC(+p.year!, MONTHS.indexOf(p.month!), +p.day!, +p.hour!, +p.minute!);
+  return Math.round((asUtc - Math.floor(d.getTime() / 60000) * 60000) / 60000);
+}
+
+// Short names for zones our visitors use, only when the offset matches (so a rule change never shows a wrong name).
+// Bangladesh is left as "GMT+6": its "BST" would read as British Summer Time.
+const ZONE_ABBR: Record<string, [string, number]> = {
+  "Asia/Kolkata": ["IST", 330], "Asia/Calcutta": ["IST", 330], "Asia/Karachi": ["PKT", 300],
+  "Africa/Nairobi": ["EAT", 180], "Africa/Kampala": ["EAT", 180], "Africa/Dar_es_Salaam": ["EAT", 180], "Africa/Addis_Ababa": ["EAT", 180],
+  "Africa/Mogadishu": ["EAT", 180], "Africa/Djibouti": ["EAT", 180], "Africa/Asmara": ["EAT", 180], "Indian/Comoro": ["EAT", 180], "Indian/Antananarivo": ["EAT", 180], "Indian/Mayotte": ["EAT", 180],
+  "Africa/Lagos": ["WAT", 60], "Africa/Douala": ["WAT", 60], "Africa/Kinshasa": ["WAT", 60], "Africa/Luanda": ["WAT", 60], "Africa/Niamey": ["WAT", 60],
+  "Africa/Ndjamena": ["WAT", 60], "Africa/Porto-Novo": ["WAT", 60], "Africa/Libreville": ["WAT", 60], "Africa/Malabo": ["WAT", 60], "Africa/Brazzaville": ["WAT", 60], "Africa/Bangui": ["WAT", 60],
+  "Africa/Maputo": ["CAT", 120], "Africa/Lusaka": ["CAT", 120], "Africa/Harare": ["CAT", 120], "Africa/Blantyre": ["CAT", 120], "Africa/Lubumbashi": ["CAT", 120],
+  "Africa/Gaborone": ["CAT", 120], "Africa/Kigali": ["CAT", 120], "Africa/Bujumbura": ["CAT", 120], "Africa/Windhoek": ["CAT", 120], "Africa/Juba": ["CAT", 120], "Africa/Khartoum": ["CAT", 120],
+  "Africa/Johannesburg": ["SAST", 120], "Africa/Maseru": ["SAST", 120], "Africa/Mbabane": ["SAST", 120],
+  "Asia/Kathmandu": ["NPT", 345], "Asia/Colombo": ["IST", 330],
+};
+
+/** "GMT", "+5:30" style label from an offset in minutes. */
+function gmtLabel(offset: number): string {
+  if (!offset) return "GMT";
+  const a = Math.abs(offset);
+  return `GMT${offset > 0 ? "+" : "-"}${Math.floor(a / 60)}${a % 60 ? `:${String(a % 60).padStart(2, "0")}` : ""}`;
+}
+
+/**
+ * Short zone label for display next to a time: "GMT" (also for UTC), "IST", "PKT", "EAT", "WAT", "BST"/"CET" for
+ * Europe where the browser knows a letter abbreviation, otherwise "GMT+6" / "GMT+5:45" computed from the offset.
+ */
+export function zoneLabel(d: Date, tz?: string): string {
+  if (!tz || UTC_ZONES.has(tz)) return "GMT";
+  const offset = zoneOffsetMinutes(d, tz);
+  const known = ZONE_ABBR[tz];
+  if (known && known[1] === offset) return known[0];
+  if (tz.startsWith("Europe/")) {
+    try {
+      const n = new Intl.DateTimeFormat("en-GB", { timeZone: tz, timeZoneName: "short" }).formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? "";
+      if (/^[A-Z]{3,5}$/.test(n)) return n;
+    } catch { /* fall through */ }
+  }
+  return gmtLabel(offset);
+}
+
+/** "20:45" in `tz` (GMT when undefined). */
+export function formatKickoffTime(d: Date, tz?: string): string {
+  const p = parts(zoneFmt(tz), d);
+  return `${p.hour}:${p.minute}`;
+}
+
+/** "Fri 25 Dec, 02:50 GMT"; with a zone, "Fri 25 Dec, 08:20 IST". */
+export function formatKickoff(d: Date, tz?: string): string {
+  const p = parts(zoneFmt(tz), d);
+  return `${p.weekday} ${p.day} ${p.month}, ${p.hour}:${p.minute} ${zoneLabel(d, tz)}`;
 }
 
 /** "24 Dec 2026" */
@@ -23,13 +113,13 @@ export function formatDate(v: string | number | Date): string {
   return `${p.day} ${p.month} ${p.year}`;
 }
 
-/** "Fri 25 Dec" */
-export function formatDay(d: Date): string {
-  const p = parts(dayFmt, d);
+/** "Fri 25 Dec" in `tz` (GMT when undefined). */
+export function formatDay(d: Date, tz?: string): string {
+  const p = parts(zoneFmt(tz), d);
   return `${p.weekday} ${p.day} ${p.month}`;
 }
 
-/** "24 Dec, 21:53" (no year) */
+/** "24 Dec, 21:53" (no year), always GMT: admin screens post and read times in GMT. */
 export function formatShortDateTime(v: string | number | Date): string {
   const p = parts(kickoffFmt, new Date(v));
   return `${p.day} ${p.month}, ${p.hour}:${p.minute}`;
@@ -44,14 +134,18 @@ export function kickoffCountdown(kickoff: Date, now: number = Date.now()): strin
   return h ? `Kicks off in ${h}h ${m % 60}m` : `Kicks off in ${m}m`;
 }
 
-/** UTC calendar-day label for grouping: "Today", "Tomorrow", "Yesterday" or "Fri 25 Dec". */
-export function dayGroup(d: Date, now: number = Date.now()): string {
-  const day = (t: number) => Math.floor(t / 864e5);
-  const diff = day(d.getTime()) - day(now);
+/** Calendar day number of instant `t` in `tz` (days since the epoch, counted on that zone's wall clock). */
+function zoneDay(t: number, tz?: string): number {
+  return Math.floor((t + zoneOffsetMinutes(new Date(t), tz) * 60000) / 864e5);
+}
+
+/** Calendar-day label for grouping in `tz` (GMT when undefined): "Today", "Tomorrow", "Yesterday" or "Fri 25 Dec". */
+export function dayGroup(d: Date, now: number = Date.now(), tz?: string): string {
+  const diff = zoneDay(d.getTime(), tz) - zoneDay(now, tz);
   if (diff === 0) return "Today";
   if (diff === 1) return "Tomorrow";
   if (diff === -1) return "Yesterday";
-  return formatDay(d);
+  return formatDay(d, tz);
 }
 
 /** plural("day", 1) -> "1 day", plural("day", 3) -> "3 days" */
@@ -65,6 +159,18 @@ export function formatMoney(minor: number, currency = "GHS"): string {
   const major = minor / 100;
   const whole = Number.isInteger(major);
   return `${currency} ${new Intl.NumberFormat("en-GB", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(major)}`;
+}
+
+/**
+ * Approximate USD for a GHS amount (minor units) at a configured rate (USD per 1 GHS, NUXT_PUBLIC_USD_PER_GHS):
+ * "about USD 3.25". Null when no valid rate is set or the amount is not in GHS, so nothing is shown.
+ * Display only: plans are always charged in GHS.
+ */
+export function approxUsd(minor: number, currency: string, usdPerGhs: unknown): string | null {
+  const rate = Number(usdPerGhs);
+  if (currency !== "GHS" || !usdPerGhs || !Number.isFinite(rate) || rate <= 0 || !Number.isFinite(minor)) return null;
+  const usd = (minor / 100) * rate;
+  return `about USD ${new Intl.NumberFormat("en-GB", { minimumFractionDigits: usd < 10 ? 2 : 0, maximumFractionDigits: usd < 10 ? 2 : 0 }).format(usd)}`;
 }
 
 /**

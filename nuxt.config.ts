@@ -19,7 +19,9 @@ const themeInit =
   "(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||(t!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark');var c=localStorage.getItem('ssb.consent.v1');if(c)document.documentElement.setAttribute('data-consent',c)}catch(e){}})()";
 
 // personalised pages: never stored by a CDN/edge or shared cache
-const PRIVATE = { "Cache-Control": "private, no-store" };
+const PRIVATE = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" };
+// pages and redirects that must never be indexed but have their own caching (auth forms, affiliate redirects, promo assets)
+const NOINDEX = { "X-Robots-Tag": "noindex, nofollow" };
 
 export default defineNuxtConfig({
   compatibilityDate: "2024-11-01",
@@ -116,6 +118,9 @@ export default defineNuxtConfig({
         "lucide:copy",
         "lucide:history",
         "lucide:monitor",
+        "lucide:megaphone",
+        "lucide:upload",
+        "lucide:image",
       ],
       scan: true,
     },
@@ -141,6 +146,8 @@ export default defineNuxtConfig({
       // compliance details: lines that use these are hidden until they are set
       helpline: process.env.NUXT_PUBLIC_HELPLINE || "",
       licence: process.env.NUXT_PUBLIC_LICENCE || "",
+      // optional USD per 1 GHS (e.g. "0.065") for an approximate USD price next to GHS on /vip/pricing; unset = none
+      usdPerGhs: process.env.NUXT_PUBLIC_USD_PER_GHS || "",
     },
   },
 
@@ -153,15 +160,29 @@ export default defineNuxtConfig({
     "/privacy": { prerender: true },
     "/responsible-gambling": { prerender: true },
     "/tips": { swr: 60 },
+    // landing pages for real searches (utils/hubs.ts): server-rendered from the free tier, cached like /tips
+    "/tips/today": { swr: 60 },
+    "/tips/leagues": { swr: 60 },
+    "/tips/league/**": { swr: 60 },
+    "/tips/market/**": { swr: 60 },
+    "/results": { swr: 60 },
     "/leaderboard": { swr: 30 },
     "/vip/pricing": { swr: 300 },
+    // partner comparison: SSR'd for search, cached 60 s PER VISITOR COUNTRY (offers are country-targeted). `varies`
+    // keys the cache on cf-ipcountry and keeps that header on the cached render, which forwards it to the API as
+    // X-SSR-Client-Country (utils/ssr.ts).
+    "/bookmakers": { cache: { swr: true, maxAge: 60, varies: ["cf-ipcountry"] } },
     // Cached pages hydrate from a separate _payload.json (Nuxt extracts payloads for cached routes). It gets the same
     // cache rule as its page, so the HTML and its data refresh together; an uncached payload newer than the cached
     // HTML caused a hydration mismatch whenever a tip was posted within the cache window.
     "/_payload.json": { swr: 60 },
     "/tips/_payload.json": { swr: 60 },
+    "/tips/today/_payload.json": { swr: 60 },
+    "/tips/leagues/_payload.json": { swr: 60 },
+    "/results/_payload.json": { swr: 60 },
     "/leaderboard/_payload.json": { swr: 30 },
     "/vip/pricing/_payload.json": { swr: 300 },
+    "/bookmakers/_payload.json": { cache: { swr: true, maxAge: 60, varies: ["cf-ipcountry"] } },
     "/dashboard": { ssr: false, headers: PRIVATE },
     "/profile": { ssr: false, headers: PRIVATE },
     "/predictions": { ssr: false, headers: PRIVATE },
@@ -170,6 +191,9 @@ export default defineNuxtConfig({
     "/vip/callback": { ssr: false, headers: PRIVATE },
     "/vip/success": { ssr: false, headers: PRIVATE },
     "/admin/**": { ssr: false, headers: PRIVATE },
+    "/auth/**": { headers: NOINDEX },
+    "/go/**": { headers: NOINDEX },
+    "/promo/**": { headers: NOINDEX },
     "/sw.js": { headers: { "Cache-Control": "no-cache, no-store, must-revalidate" } },
     "/sw-rules.js": { headers: { "Cache-Control": "no-cache" } },
     "/**": {
@@ -190,7 +214,8 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: "en" },
-      title: "Success Secrets Bet - Football predictions and tips",
+      // fallback for browser-only (ssr: false) pages before their own title is set: the brand alone, never the home title
+      title: "Success Secrets Bet",
       link: [
         { rel: "icon", type: "image/x-icon", sizes: "16x16 32x32 48x48", href: "/favicon.ico" },
         { rel: "icon", type: "image/png", sizes: "32x32", href: "/favicon-32x32.png" },

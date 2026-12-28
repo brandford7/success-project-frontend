@@ -25,6 +25,8 @@
   --line: 212 218 231;
   --fg: 10 17 32;
   --muted: 58 70 94;
+  /* hint text in empty fields: lighter than --muted so it never looks like real content (5.0:1 on white) */
+  --placeholder: 100 112 135;
   --primary: 27 42 98;
   --primary-soft: 226 232 250;
   --on-primary: 255 255 255;
@@ -67,6 +69,7 @@
   --line: 40 52 80;
   --fg: 232 237 247;
   --muted: 157 170 196;
+  --placeholder: 128 140 165; /* 5.4:1 on surface */
   --primary: 128 170 255;
   --primary-soft: 26 40 84;
   --on-primary: 5 12 34;
@@ -140,10 +143,12 @@
 
   .input {
     @apply min-h-tap w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2 text-base text-fg
-      placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40
+      focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40
       disabled:opacity-60;
   }
   .input-sm { @apply min-h-[36px] rounded-lg px-3 py-1.5 text-sm; }
+  /* one placeholder style everywhere: muted hint, normal weight */
+  input::placeholder, textarea::placeholder { color: rgb(var(--placeholder)); opacity: 1; font-weight: 400; }
   @media (pointer: coarse) { .input-sm { min-height: 44px; font-size: 16px; } } /* 16px: iOS does not zoom on focus */
   .input-error { @apply border-lost focus:border-lost focus:ring-lost/40; }
   .label { @apply mb-1 block text-sm font-semibold text-fg; }

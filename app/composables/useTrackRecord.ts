@@ -30,7 +30,9 @@ export function useTrackRecord() {
       cache.value[key] = { at: Date.now(), data };
       return data;
     },
-    { server: false, lazy: true },
+    // Rendered on the server too (SEO audit finding 3). The server render is anonymous ("free"), and the session is only
+    // restored after hydration (plugins/api.ts), so the key matches the payload; a VIP's "all" record loads afterwards.
+    { lazy: true },
   );
 }
 

@@ -2,6 +2,8 @@
 import { toast } from "@hoppscotch/vue-sonner";
 import type { QueryTipsDto, Tip } from "~/types/tip";
 import { scheduleProblem } from "~/utils/tipDrafts";
+import { createSearchInput, createLatestGate, SEARCH_MAX } from "~/utils/searchInput";
+import { adminTipsQuery, rejectsSearchIn, matchesTeamsOrLeague, tipRowActions } from "~/utils/adminTips";
 definePageMeta({ layout: "admin", middleware: "admin" });
 useSeoMeta({ title: "Admin: tips", robots: "noindex" });
 
@@ -23,28 +25,49 @@ function setQuery(patch: Record<string, string | number | undefined>) {
   for (const k of Object.keys(next)) if (next[k] === "" || next[k] === undefined) delete next[k];
   router.replace({ query: next });
 }
+// Search teams or league: same behaviour as the public team search (300 ms debounce, from 2 characters, clearing or
+// Escape applies at once, Enter applies now, the newest request wins).
 const searchDraft = ref(search.value);
-let t: ReturnType<typeof setTimeout> | undefined;
-watch(searchDraft, (v) => { clearTimeout(t); t = setTimeout(() => setQuery({ q: v.trim() || undefined }), 300); });
+const searcher = createSearchInput((v) => setQuery({ q: v || undefined }));
+searcher.sync(search.value);
+watch(search, (v) => { if (v !== searcher.applied) { searcher.sync(v); searchDraft.value = v; } }); // back/forward
+onBeforeUnmount(() => searcher.cancel());
+function onSearchKey(e: KeyboardEvent) {
+  if (e.key === "Enter") { e.preventDefault(); searcher.submit(searchDraft.value); }
+  else if (e.key === "Escape" && searchDraft.value) { e.preventDefault(); searchDraft.value = ""; searcher.clear(); }
+}
 
 const rows = ref<Tip[]>([]);
 const meta = ref({ total: 0, totalPages: 1 });
 const loading = ref(true);
 const failed = ref(false);
+const searching = ref(false); // a search request is running: the current rows stay, with a spinner in the box
+let localSearch = false; // the API predates searchIn: search on the client (see utils/adminTips)
+const gate = createLatestGate();
 async function load() {
-  loading.value = true; failed.value = false;
-  const query: QueryTipsDto = { page: page.value, limit: limit.value };
-  if (status.value) query.status = status.value as any;
-  if (type.value) query.isVip = type.value === "vip";
-  if (search.value) query.league = search.value;
-  const now = new Date().toISOString();
-  if (when.value === "upcoming") query.startDate = now;
-  if (when.value === "past") query.endDate = now;
+  const req = gate.start();
+  const filters = { status: status.value, type: type.value, when: when.value, q: search.value, page: page.value, limit: limit.value };
+  if (rows.value.length && search.value) searching.value = true; else loading.value = true;
+  failed.value = false;
+  const fetchList = (local: boolean) => api.tips.list(adminTipsQuery(filters, new Date(), { localSearch: local && !!search.value }), req.signal);
   try {
-    const r = await api.tips.list(query);
-    rows.value = r.data;
-    meta.value = { total: r.meta.total, totalPages: r.meta.totalPages };
-  } catch { failed.value = true; } finally { loading.value = false; }
+    let r;
+    try { r = await fetchList(localSearch); }
+    catch (e) { if (localSearch || !rejectsSearchIn(e)) throw e; localSearch = true; r = await fetchList(true); }
+    if (!req.isCurrent()) return;
+    if (localSearch && search.value) {
+      const hits = r.data.filter((t) => matchesTeamsOrLeague(t, search.value));
+      const size = limit.value;
+      rows.value = hits.slice((page.value - 1) * size, page.value * size);
+      meta.value = { total: hits.length, totalPages: Math.max(1, Math.ceil(hits.length / size)) };
+    } else {
+      rows.value = r.data;
+      meta.value = { total: r.meta.total, totalPages: r.meta.totalPages };
+    }
+  } catch (e: any) {
+    if (!req.isCurrent() || e?.code === "ERR_CANCELED" || e?.name === "CanceledError") return;
+    failed.value = true;
+  } finally { if (req.isCurrent()) { loading.value = false; searching.value = false; } }
 }
 onMounted(load);
 watch(() => route.query, load);
@@ -72,6 +95,7 @@ function sortBy(key: SortKey) {
 const ariaSort = (key: SortKey) => (sort.value.key === key ? (sort.value.dir === 1 ? "ascending" : "descending") : "none");
 
 const toDelete = ref<Tip | null>(null);
+function onRowAction(tip: Tip, key: string) { if (key === "delete") toDelete.value = tip; } // edit and duplicate are links
 const busy = ref(false);
 async function doDelete() {
   if (!toDelete.value) return;
@@ -144,10 +168,11 @@ const WHENS = [["", "Any kickoff"], ["upcoming", "Upcoming"], ["past", "Past kic
     </section>
 
     <div class="mb-3 flex flex-wrap items-end gap-2" role="search">
-      <div class="relative min-w-[200px] flex-1 sm:max-w-xs">
-        <label for="tq" class="sr-only">Search by league</label>
+      <div class="relative w-full sm:w-auto sm:min-w-[200px] sm:max-w-xs sm:flex-1">
+        <label for="tq" class="sr-only">Search teams or league</label>
         <UiIcon name="search" :size="16" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-        <input id="tq" v-model="searchDraft" type="search" class="input input-sm pl-9" placeholder="Search by league" />
+        <input id="tq" v-model="searchDraft" type="search" class="input input-sm pl-9 pr-9" placeholder="Search teams or league" :maxlength="SEARCH_MAX" autocomplete="off" enterkeyhint="search" :aria-busy="searching || undefined" @input="searcher.input(searchDraft)" @keydown="onSearchKey" />
+        <span v-if="searching" class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true"><UiIcon name="loader" :size="16" class="animate-spin" /></span>
       </div>
       <label class="sr-only" for="fs">Status</label>
       <select id="fs" class="input input-sm w-auto" :value="status" @change="setQuery({ status: ($event.target as HTMLSelectElement).value })"><option v-for="o in STATUSES" :key="o[0]" :value="o[0]">{{ o[1] }}</option></select>
@@ -161,16 +186,16 @@ const WHENS = [["", "Any kickoff"], ["upcoming", "Upcoming"], ["past", "Past kic
     <div class="card overflow-hidden">
       <div v-if="loading" class="space-y-px"><div v-for="i in 8" :key="i" class="skeleton h-11 rounded-none" /></div>
       <UiEmptyState v-else-if="failed" title="Tips did not load" text="The API did not answer." icon="alert"><UiButton size="sm" @click="load">Retry</UiButton></UiEmptyState>
-      <UiEmptyState v-else-if="!rows.length" title="No tips match these filters" icon="list"><UiButton size="sm" variant="secondary" @click="router.replace({ query: {} })">Clear filters</UiButton></UiEmptyState>
+      <UiEmptyState v-else-if="!rows.length" :title="search ? `No tips match &quot;${search}&quot;` : 'No tips match these filters'" icon="list"><UiButton size="sm" variant="secondary" @click="searchDraft = ''; searcher.sync(''); router.replace({ query: {} })">Clear filters</UiButton></UiEmptyState>
       <template v-else>
-        <!-- phones: two-line list items; tap opens edit -->
+        <!-- phones: two-line list items; a tap opens edit, the "More actions" menu has Edit, Duplicate and Delete -->
         <ul class="divide-y divide-line md:hidden">
           <li v-for="tip in sorted" :key="tip.id" class="flex items-stretch">
             <NuxtLink :to="`/admin/tips/${tip.id}/edit`" class="block min-w-0 flex-1 px-4 py-3 hover:bg-surface2">
               <span class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate font-semibold">{{ tip.match }}</span><UiVipBadge v-if="tip.isVip" /><span v-if="isScheduled(tip)" class="pill bg-info-soft text-info">Scheduled</span><UiStatusPill v-else :status="tip.status" /></span>
               <span class="mt-1 flex flex-wrap gap-x-3 text-xs text-muted"><span>{{ formatPick(tip.pick) }}</span><span class="tabular-nums">@ {{ Number(tip.odds).toFixed(2) }}</span><span>{{ formatShortDateTime(tip.kickoffTime) }}</span></span>
             </NuxtLink>
-            <NuxtLink :to="`/admin/tips/create?from=${tip.id}`" class="flex min-w-tap items-center justify-center border-l border-line text-muted hover:bg-surface2 hover:text-fg" :aria-label="`Duplicate ${tip.match}`"><UiIcon name="copy" :size="18" /></NuxtLink>
+            <div class="flex items-center border-l border-line"><AdminRowMenu :items="tipRowActions(tip.id)" :label="`More actions for ${tip.match}`" @select="(k: string) => onRowAction(tip, k)" /></div>
           </li>
         </ul>
         <div class="hidden overflow-x-auto md:block">

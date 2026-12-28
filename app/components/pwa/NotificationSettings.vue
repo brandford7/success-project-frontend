@@ -52,7 +52,7 @@ async function test() {
 const on = computed(() => push.state.value === "subscribed");
 const auth = useAuthStore();
 const visibleToggles = computed(() => toggles.filter((t) => t.key !== "newVipTips" || auth.hasActiveVip));
-const tzLabel = computed(() => (prefs.value && ["UTC", "Etc/UTC", "GMT", "Africa/Accra"].includes(prefs.value.timezone) ? "GMT (Accra)" : prefs.value?.timezone));
+const tzLabel = computed(() => (prefs.value && ["UTC", "Etc/UTC", "GMT", "Africa/Accra"].includes(prefs.value.timezone) ? "GMT" : prefs.value?.timezone));
 const detectTz = () => save({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
 </script>
 

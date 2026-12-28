@@ -21,14 +21,18 @@ onBeforeUnmount(() => clearInterval(timer));
 const inPlay = computed(() => !settled.value && now.value !== null && kickoff.value.getTime() <= now.value);
 const countdown = computed(() => (now.value === null || settled.value ? null : kickoffCountdown(kickoff.value, now.value)));
 const canPredict = computed(() => !settled.value && now.value !== null && !inPlay.value && !locked.value);
-const time = computed(() => { const p = formatKickoff(kickoff.value); return p.slice(p.indexOf(", ") + 2, p.indexOf(" GMT")); });
+// kickoff in the visitor's zone: GMT in the server HTML, local after mount (same two-line shape, so nothing shifts)
+const tz = useViewerTimeZone();
+const time = computed(() => formatKickoffTime(kickoff.value, tz.value));
+const zone = computed(() => zoneLabel(kickoff.value, tz.value));
+const timeTitle = computed(() => formatKickoff(kickoff.value, tz.value));
 const OUTCOME: Record<string, { word: string; cls: string; icon: string }> = {
   won: { word: "Tip won", cls: "text-won", icon: "check" },
   lost: { word: "Tip lost", cls: "text-lost", icon: "x" },
   void: { word: "Void", cls: "text-void", icon: "minus" },
 };
 const NuxtLinkC = resolveComponent("NuxtLink");
-const to = computed(() => (props.link ? `/tips/${props.tip.id}` : undefined));
+const to = computed(() => (props.link ? tipPath(props.tip) : undefined));
 </script>
 
 <template>
@@ -37,7 +41,7 @@ const to = computed(() => (props.link ? `/tips/${props.tip.id}` : undefined));
     <div class="fx-time">
       <template v-if="settled"><span class="block text-sm font-semibold">FT</span></template>
       <template v-else-if="inPlay"><span class="flex items-center justify-center gap-1 text-sm font-semibold text-lost"><UiIcon name="radio" :size="14" />Live</span></template>
-      <template v-else><time :datetime="tip.kickoffTime" class="block font-display text-lg leading-none tabular-nums">{{ time }}</time><span class="mt-0.5 block text-[11px] text-muted">GMT</span></template>
+      <template v-else><time :datetime="tip.kickoffTime" :title="timeTitle" class="block font-display text-lg leading-none tabular-nums">{{ time }}</time><span class="mt-0.5 block whitespace-nowrap leading-4 text-muted" :class="zone.length > 5 ? 'text-[10px] tracking-tight' : 'text-[11px]'">{{ zone }}</span></template>
     </div>
 
     <!-- teams (score in a fixed column right after the names) -->

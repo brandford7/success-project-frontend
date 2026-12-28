@@ -85,7 +85,7 @@ function done(id: string) { next.value = next.value.filter((t) => t.id !== id); 
       </div>
       <div class="mt-3 space-y-3">
         <template v-if="loading"><div class="overflow-hidden rounded-card border border-line bg-surface"><div v-for="i in 3" :key="i" class="flex gap-3 border-t border-line px-4 py-3 first:border-t-0"><div class="skeleton h-8 w-12" /><div class="flex-1 space-y-2"><div class="skeleton h-4 w-2/3" /><div class="skeleton h-4 w-1/2" /></div></div></div></template>
-        <TipsFixtureList v-else-if="next.length" :tips="next" :day-level="3" @predict="modalTip = $event" />
+        <TipsFixtureList v-else-if="next.length" :tips="next" :day-level="3" :promos="false" @predict="modalTip = $event" />
         <div v-else class="flex flex-wrap items-center justify-between gap-3 border-y border-line py-4">
           <p class="text-sm text-muted">You have predicted every open match.</p>
           <UiButton size="sm" variant="secondary" to="/tips?view=results">See results</UiButton>
@@ -103,6 +103,9 @@ function done(id: string) { next.value = next.value.filter((t) => t.id !== id); 
       <div class="p-4"><p class="font-display text-2xl tabular-nums">{{ stats.currentWinStreak }}</p><p class="text-xs text-muted">Correct in a row, best {{ stats.longestWinStreak }}</p></div>
       <div class="border-l border-line p-4 sm:border-l-0"><p class="font-display text-2xl tabular-nums">{{ stats.allTimeRank ? "#" + stats.allTimeRank : "–" }}</p><p class="text-xs text-muted">All-time rank</p></div>
     </section>
+
+    <!-- one partner offer line (not for VIPs, nothing without a partner) -->
+    <PromoOfferStrip placement="dashboard" class="border-t" />
 
     <!-- check-in -->
     <section v-if="streaks" class="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3" aria-label="Daily check-in">

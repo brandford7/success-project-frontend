@@ -97,7 +97,7 @@ const kickoffLabel = computed(() => {
       </div>
       <div>
         <label :for="fid('odds')" class="label">Odds</label>
-        <input :id="fid('odds')" type="text" inputmode="decimal" enterkeyhint="done" class="input tabular-nums" :class="fieldMsg('odds') ? 'input-error' : ''" :value="draft.odds" placeholder="1.85" :aria-invalid="!!fieldMsg('odds') || undefined" :aria-describedby="fieldMsg('odds') ? fid('odds-e') : undefined" @input="set({ odds: ($event.target as HTMLInputElement).value })" />
+        <input :id="fid('odds')" type="text" inputmode="decimal" enterkeyhint="done" class="input tabular-nums" :class="fieldMsg('odds') ? 'input-error' : ''" :value="draft.odds" autocomplete="off" aria-required="true" :aria-invalid="!!fieldMsg('odds') || undefined" :aria-describedby="fieldMsg('odds') ? fid('odds-e') : undefined" @input="set({ odds: ($event.target as HTMLInputElement).value })" />
         <p v-if="fieldMsg('odds')" :id="fid('odds-e')" class="error-message">{{ fieldMsg("odds") }}</p>
       </div>
       <label class="flex min-h-tap items-center justify-between gap-3 self-end rounded-lg border border-line px-3">

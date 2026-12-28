@@ -134,7 +134,7 @@ const placeholder = "Arsenal v Chelsea, home win, 1.85, Sat 15:00\nReal Madrid v
 </script>
 
 <template>
-  <div class="pb-28">
+  <div>
     <section class="card card-pad" aria-labelledby="qp-h">
       <h2 id="qp-h" class="font-sans text-base font-semibold">Quick post</h2>
       <p id="qp-hint" class="mt-1 text-muted">One tip per line: teams, pick, odds and kickoff in GMT, then the league and VIP if you want them. Separate the fields with commas, semicolons, a bar (|) or a spaced dash ( - ). Up to 50 lines at once.</p>
@@ -171,8 +171,7 @@ const placeholder = "Arsenal v Chelsea, home win, 1.85, Sat 15:00\nReal Madrid v
       </div>
     </section>
 
-    <div class="action-bar fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur lg:left-52">
-      <div class="mx-auto flex max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
+    <AdminActionBar>
         <div class="seg-group grid-cols-2 p-0.5" role="radiogroup" aria-label="When to publish">
           <button type="button" role="radio" class="seg px-3" :aria-checked="when === 'now'" @click="when = 'now'">Now</button>
           <button type="button" role="radio" class="seg px-3" :aria-checked="when === 'schedule'" @click="when = 'schedule'">Schedule</button>
@@ -186,7 +185,6 @@ const placeholder = "Arsenal v Chelsea, home win, 1.85, Sat 15:00\nReal Madrid v
           <template v-else>{{ ready.length }} ready<template v-if="blocked">, <span class="font-semibold text-lost">{{ blocked }} with problems</span> (they stay here)</template></template>
         </p>
         <UiButton :disabled="!ready.length" :loading="busy" class="w-full sm:w-auto" @click="publish">{{ label }}</UiButton>
-      </div>
-    </div>
+    </AdminActionBar>
   </div>
 </template>

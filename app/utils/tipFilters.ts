@@ -76,7 +76,7 @@ export function patchFilters(f: TipFilters, patch: Partial<TipFilters>): TipFilt
 
 /**
  * List request for a filter state. The API's `view` picks the set and order: upcoming = pending, soonest first;
- * results = won/lost/void, newest first (a result chip narrows it with `status`). A day is one UTC (Ghana) date.
+ * results = won/lost/void, newest first (a result chip narrows it with `status`). A day is one UTC (GMT) date.
  * `fixedVip` is set on the VIP page (its endpoint is VIP only).
  */
 export function toApiQuery(f: TipFilters, now = Date.now(), opts: { page?: number; limit?: number; fixedVip?: boolean } = {}): QueryTipsDto {

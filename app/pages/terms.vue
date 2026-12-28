@@ -11,6 +11,7 @@ const { licence } = useRuntimeConfig().public;
     <h2>2. No guarantees</h2><p>Tips and predictions are opinions provided for information and entertainment. They are not financial advice and outcomes are never guaranteed. Past results do not predict future results. You are solely responsible for any bets you place.</p>
     <h2>3. VIP subscriptions</h2><p>VIP plans are billed through third-party payment providers. Access starts after payment is verified. You can turn off auto-renew at any time from your profile and keep access until the paid period ends.</p>
     <h2>4. Accounts</h2><p>Keep your credentials secure. We may suspend accounts that abuse the service, the leaderboard or payments.</p>
-    <h2>5. Contact</h2><p>Questions about these terms: use the contact details published on the site.</p>
+    <h2>5. Advertising and affiliate links</h2><p>Some links on this site go to bookmakers we partner with, such as on the Bookmakers page, under a tip ("Bet this tip at") and in the footer. They are marked "Sponsored" or "Ad". If you open an account or deposit through them, the bookmaker may pay us a commission, at no cost to you. Partnerships never change our tips, the order in which we publish them or their recorded results. Offers belong to the bookmaker, are for people aged 18 or over, and are subject to the bookmaker's own terms and to the law in your country. We are not responsible for a bookmaker's services.</p>
+    <h2>6. Contact</h2><p>Questions about these terms: use the contact details published on the site.</p>
   </div>
 </template>

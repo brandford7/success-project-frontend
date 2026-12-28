@@ -65,6 +65,10 @@ export interface QueryTipsDto {
   endDate?: string;
   /** team / match text search, 2-60 characters */
   search?: string;
+  /** market hub key (btts, over-2-5, under-2-5, home-win, away-win, draw, correct-score); see utils/hubs.ts */
+  market?: string;
+  /** what `search` matches: team names (default) or team names and the league (admin list) */
+  searchIn?: "teams" | "teams_league";
 }
 
 export interface PaginatedTipsResponse {

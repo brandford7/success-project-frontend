@@ -60,7 +60,7 @@ const preview = computed<Tip>(() => ({
 }) as any);
 </script>
 <template>
-  <form class="pb-20" novalidate @submit.prevent="submit">
+  <form novalidate @submit.prevent="submit">
     <div v-if="tried && problems.length" class="mb-4 rounded-card border border-line bg-surface p-3 text-sm" role="alert">
       <p class="font-semibold text-lost">Fix {{ problems.length === 1 ? "this" : "these" }} before saving:</p>
       <ul class="mt-1 list-inside list-disc text-lost"><li v-for="(p, i) in problems" :key="i">{{ p.message }}</li></ul>
@@ -85,7 +85,7 @@ const preview = computed<Tip>(() => ({
         <div>
           <label for="ko" class="label">Kickoff (GMT)</label>
           <input id="ko" v-model="f.kickoffTime" type="datetime-local" class="input" :class="msg('kickoff') ? 'input-error' : ''" required :aria-invalid="!!msg('kickoff') || undefined" aria-describedby="ko-help ko-e" />
-          <p id="ko-help" class="mt-1 text-xs text-muted">Enter the time in GMT (Accra time).<template v-if="kickoffReadback"> <span class="font-semibold text-fg">{{ kickoffReadback }}</span></template></p>
+          <p id="ko-help" class="mt-1 text-xs text-muted">Enter the time in GMT.<template v-if="kickoffReadback"> <span class="font-semibold text-fg">{{ kickoffReadback }}</span></template></p>
           <p v-if="msg('kickoff')" id="ko-e" class="error-message">{{ msg("kickoff") }}</p>
         </div>
         <fieldset v-if="showSchedule">
@@ -112,7 +112,7 @@ const preview = computed<Tip>(() => ({
         </div>
         <div>
           <label for="odds" class="label">Odds</label>
-          <input id="odds" v-model="f.odds" type="text" inputmode="decimal" class="input w-32 tabular-nums" :class="msg('odds') ? 'input-error' : ''" placeholder="1.85" required :aria-invalid="!!msg('odds') || undefined" :aria-describedby="msg('odds') ? 'odds-e' : undefined" />
+          <input id="odds" v-model="f.odds" type="text" inputmode="decimal" class="input w-32 tabular-nums" :class="msg('odds') ? 'input-error' : ''" autocomplete="off" required :aria-invalid="!!msg('odds') || undefined" :aria-describedby="msg('odds') ? 'odds-e' : undefined" />
           <p v-if="msg('odds')" id="odds-e" class="error-message">{{ msg("odds") }}</p>
         </div>
         <label class="flex min-h-tap items-center justify-between gap-3"><span><span class="block font-semibold">VIP tip</span><span class="block text-xs text-muted">Only VIP members see the pick and reasoning</span></span><input v-model="f.isVip" type="checkbox" role="switch" class="switch" /></label>
@@ -131,11 +131,11 @@ const preview = computed<Tip>(() => ({
       <h2 class="mb-2 font-sans text-sm font-semibold text-muted">Preview of the public card</h2>
       <div class="fx-panel overflow-hidden rounded-card border border-line bg-surface"><p class="bg-surface2 px-4 py-1.5 text-sm font-semibold">{{ preview.league }}</p><TipsFixtureRow :tip="preview" :link="false" /></div>
     </section>
-    <div class="action-bar fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur lg:left-52">
-      <div class="mx-auto flex max-w-[1400px] justify-end gap-2 px-4 py-3 sm:px-6">
+    <AdminActionBar>
+      <div class="ml-auto flex gap-2">
         <UiButton variant="secondary" to="/admin/tips">Cancel</UiButton>
         <UiButton type="submit" :loading="saving">{{ submitLabel }}</UiButton>
       </div>
-    </div>
+    </AdminActionBar>
   </form>
 </template>

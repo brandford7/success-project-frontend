@@ -3,6 +3,8 @@ import type { MyStats, Streaks, Badge, LeaderboardResponse, LeaderboardPeriod, P
 import type { SessionInfo, User } from "~/types/auth";
 import type { NotificationPreferences, PushDevice } from "~/types/notifications";
 import type { PaginatedTipsResponse, QueryTipsDto, Tip, TipStatistics } from "~/types/tip";
+import type { AdminPartner, PartnerInput, PromoSettings, PromoStats } from "~/types/promotions";
+import type { Placement } from "~/utils/promotions";
 
 /** Thin, typed wrappers around the backend. Pages/components never build URLs themselves. */
 export function useApiServices() {
@@ -16,6 +18,8 @@ export function useApiServices() {
       record: (q: { access: "free" | "all"; limit?: number }) => $api.get<unknown>("/tips/record", { params: q }).then((r) => r.data),
       /** leagues with counts and tips per day for a filter set (shape normalised by utils/tipFilters normalizeFacets) */
       facets: (q: QueryTipsDto = {}, signal?: AbortSignal) => $api.get<unknown>("/tips/facets", { params: q, signal }).then((r) => r.data),
+      /** locked VIP teasers for public pages: { data: [{ id, match, league, kickoffTime, status }] }, never the pick */
+      teasers: (q: { startDate?: string; endDate?: string; league?: string; limit?: number } = {}) => $api.get<{ data: Pick<Tip, "id" | "match" | "league" | "kickoffTime" | "status">[] }>("/tips/teasers", { params: q }).then((r) => r.data),
       get: (id: string) => $api.get<Tip>(`/tips/${id}`).then((r) => r.data),
       stats: () => $api.get<TipStatistics>("/tips/statistics").then((r) => r.data),
     },
@@ -63,6 +67,30 @@ export function useApiServices() {
       preferences: () => $api.get<NotificationPreferences>("/notifications/preferences").then((r) => r.data),
       putPreferences: (p: Partial<NotificationPreferences>) => $api.put<NotificationPreferences>("/notifications/preferences", p).then((r) => r.data),
       test: () => $api.post<{ devices: number; delivered: number }>("/notifications/test").then((r) => r.data),
+    },
+    /** Partner promotions (backend/PROMOTIONS_API.md). Public; a token, when held, lets the API apply the VIP rule. */
+    promotions: {
+      /** raw { placement, items } (normalised by utils/promotions normalizePromotions) */
+      list: (placement: Placement, tipId?: string) =>
+        $api.get<unknown>("/promotions", { params: { placement, ...(tipId ? { tipId } : {}) } }).then((r) => r.data),
+    },
+    /** Partner promotions admin (admin only). */
+    adminPromotions: {
+      list: () => $api.get<{ items: AdminPartner[] }>("/admin/promotions").then((r) => r.data.items ?? []),
+      create: (body: PartnerInput) => $api.post<AdminPartner>("/admin/promotions", body).then((r) => r.data),
+      update: (id: string, body: Partial<PartnerInput>) => $api.patch<AdminPartner>(`/admin/promotions/${id}`, body).then((r) => r.data),
+      remove: (id: string) => $api.delete(`/admin/promotions/${id}`),
+      /** multipart, field `logo`; Content-Type is set so axios does not JSON-encode the FormData (the browser adds the boundary) */
+      uploadLogo: (id: string, file: File) => {
+        const fd = new FormData();
+        fd.append("logo", file);
+        return $api.post<AdminPartner>(`/admin/promotions/${id}/logo`, fd, { headers: { "Content-Type": "multipart/form-data" }, timeout: 60000 }).then((r) => r.data);
+      },
+      removeLogo: (id: string) => $api.delete<AdminPartner>(`/admin/promotions/${id}/logo`).then((r) => r.data),
+      reorder: (ids: string[]) => $api.post<{ items: AdminPartner[] }>("/admin/promotions/reorder", { ids }).then((r) => r.data.items ?? []),
+      settings: () => $api.get<PromoSettings>("/admin/promotions/settings").then((r) => r.data),
+      saveSettings: (body: Partial<PromoSettings>) => $api.patch<PromoSettings>("/admin/promotions/settings", body).then((r) => r.data),
+      stats: (from?: string, to?: string) => $api.get<PromoStats>("/admin/promotions/stats", { params: { from, to } }).then((r) => r.data),
     },
     /** Admin posting tools (admin only). */
     adminTips: {
