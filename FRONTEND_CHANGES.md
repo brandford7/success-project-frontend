@@ -287,7 +287,7 @@ Verified locally with `NITRO_PRESET=cloudflare-pages nuxt build` + `wrangler pag
   | Compatibility flags | none needed (no Node APIs used); adding `nodejs_compat` is harmless |
 
 - **Environment variables** (set them for Production and Preview; Pages exposes them both at build time and at runtime):
-  - `NUXT_PUBLIC_API_BASE`: backend URL **including `/api`**. Once the backend moves to DigitalOcean, set it to e.g. `https://api.<your-domain>/api` and redeploy. The preconnect hint and CSP `connect-src` are computed at build time, so a change needs a rebuild, not just a runtime edit.
+  - `NUXT_PUBLIC_API_BASE`: backend URL **including `/api`**. Once the backend is live on Railway, set it to e.g. `https://api.<your-domain>/api` and redeploy. The preconnect hint and CSP `connect-src` are computed at build time, so a change needs a rebuild, not just a runtime edit.
   - `NUXT_PUBLIC_SITE_URL`: canonical, sitemap and OG base, e.g. `https://<your-domain>`.
   - Optional: `NUXT_PUBLIC_GA_MEASUREMENT_ID`, `NUXT_PUBLIC_ADSENSE_CLIENT`, `NUXT_PUBLIC_ADSENSE_TIPS_SLOT`.
 - **Backend:** set the backend's `FRONTEND_URL` / CORS allow-list to the Pages domain(s), including the `*.pages.dev` preview URL if previews must call the API.

@@ -1,0 +1,9 @@
+# Cloudflare Pages: keep the *.pages.dev copies of every deployment out of search results. These rules also
+# cover the prerendered static pages, which are served without running the server middleware
+# (app/server/middleware/preview-hosts.ts handles everything else). They never apply to successsecretbet.com.
+# Nitro appends the routeRules headers below this file at build time.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex, nofollow
+
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex, nofollow
