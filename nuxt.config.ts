@@ -244,6 +244,9 @@ export default defineNuxtConfig({
   },*/
   nitro: {
     compressPublicAssets: true,
+    // Prerendered pages become terms.html (not terms/index.html). Cloudflare Pages then serves /terms directly;
+    // with a folder index it 308-redirects /terms -> /terms/, against the no-trailing-slash canonical URLs.
+    prerender: { autoSubfolderIndex: false },
   },
 
   vite: {
