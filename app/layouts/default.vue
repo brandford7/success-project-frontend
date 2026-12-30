@@ -7,8 +7,9 @@ watch(() => route.fullPath, () => { mobileOpen.value = false; menuOpen.value = f
 
 // Client-rendered private pages load their data after mount, so their height changes and a footer already on
 // screen would shift (measured CLS 0.65 on /achievements). Show the footer on those pages only after the content settled.
-const CLIENT_ONLY = ["/dashboard", "/profile", "/predictions", "/achievements", "/tips/vip", "/vip/callback", "/vip/success"];
-const clientOnly = computed(() => CLIENT_ONLY.some((p) => route.path.startsWith(p)));
+const CLIENT_ONLY = ["/dashboard", "/profile", "/predictions", "/achievements", "/tips/vip", "/vip/callback", "/vip/success", "/tipster", "/tipsters/apply"];
+// exact path or a sub-path ("/tipster" must not match the public "/tipsters" pages)
+const clientOnly = computed(() => CLIENT_ONLY.some((p) => route.path === p || route.path.startsWith(p + "/")));
 const footerReady = ref(false);
 let footerTimer: ReturnType<typeof setTimeout> | undefined;
 watch(() => route.path, () => { if (!import.meta.client) return; footerReady.value = false; clearTimeout(footerTimer); footerTimer = setTimeout(() => (footerReady.value = true), 1500); }, { immediate: true });
@@ -30,12 +31,14 @@ const links = computed(() => [
   { to: "/results", label: "Results", cls: "hidden lg:flex" },
   { to: "/tips/leagues", label: "Leagues", cls: "hidden xl:flex" },
   { to: "/leaderboard", label: "Leaderboard" },
+  { to: "/tipsters", label: "Tipsters", cls: "hidden lg:flex" },
   { to: "/vip/pricing", label: "VIP" },
   ...(signedIn.value ? [{ to: "/dashboard", label: "Dashboard" }] : []),
   ...(mounted.value && auth.isAdmin ? [{ to: "/admin", label: "Admin" }] : []),
 ]);
 // /tips stays active on tip pages, not on the landing pages that have their own nav item (/tips/today, leagues)
 const HUB_PATHS = /^\/tips\/(today|leagues|league\/.+)$/;
+const isTipster = computed(() => mounted.value && !!auth.user?.roles?.includes("tipster"));
 const isActive = (to: string) => {
   if (to === "/tips") return route.path === "/tips" || (route.path.startsWith("/tips/") && !HUB_PATHS.test(route.path));
   if (to === "/tips/leagues") return route.path === to || route.path.startsWith("/tips/league/");
@@ -105,6 +108,8 @@ async function logout() {
               <NuxtLink role="menuitem" to="/profile" class="btn btn-ghost w-full justify-start">Profile and billing</NuxtLink>
               <NuxtLink role="menuitem" to="/predictions" class="btn btn-ghost w-full justify-start">My predictions</NuxtLink>
               <NuxtLink role="menuitem" to="/achievements" class="btn btn-ghost w-full justify-start">Achievements</NuxtLink>
+              <NuxtLink v-if="isTipster" role="menuitem" to="/tipster" class="btn btn-ghost w-full justify-start">Tipster dashboard</NuxtLink>
+              <NuxtLink v-else role="menuitem" to="/tipsters/apply" class="btn btn-ghost w-full justify-start">Become a tipster</NuxtLink>
               <NuxtLink role="menuitem" to="/bookmakers" class="btn btn-ghost w-full justify-start">Bookmakers</NuxtLink>
               <button role="menuitem" type="button" class="btn btn-ghost w-full justify-start border-t border-line" @click="logout"><UiIcon name="logout" :size="18" />Sign out</button>
             </div>
@@ -123,10 +128,13 @@ async function logout() {
           <li><NuxtLink to="/tips/today" class="btn btn-ghost w-full justify-start">Today's tips</NuxtLink></li>
           <li><NuxtLink to="/results" class="btn btn-ghost w-full justify-start">Results</NuxtLink></li>
           <li><NuxtLink to="/tips/leagues" class="btn btn-ghost w-full justify-start">Leagues</NuxtLink></li>
+          <li><NuxtLink to="/tipsters" class="btn btn-ghost w-full justify-start">Tipsters</NuxtLink></li>
           <li><NuxtLink to="/vip/pricing" class="btn btn-ghost w-full justify-start">VIP plans</NuxtLink></li>
           <li><NuxtLink to="/bookmakers" class="btn btn-ghost w-full justify-start">Bookmakers</NuxtLink></li>
           <li v-if="signedIn"><NuxtLink to="/profile" class="btn btn-ghost w-full justify-start">Profile and billing</NuxtLink></li>
           <li v-if="signedIn"><NuxtLink to="/achievements" class="btn btn-ghost w-full justify-start">Achievements</NuxtLink></li>
+          <li v-if="isTipster"><NuxtLink to="/tipster" class="btn btn-ghost w-full justify-start">Tipster dashboard</NuxtLink></li>
+          <li v-else-if="signedIn"><NuxtLink to="/tipsters/apply" class="btn btn-ghost w-full justify-start">Become a tipster</NuxtLink></li>
           <li v-if="mounted && auth.isAdmin"><NuxtLink to="/admin" class="btn btn-ghost w-full justify-start">Admin</NuxtLink></li>
           <li v-if="signedIn"><button type="button" class="btn btn-ghost w-full justify-start" @click="logout">Sign out</button></li>
           <li v-else><NuxtLink to="/auth/login" class="btn btn-ghost w-full justify-start">Sign in</NuxtLink></li>

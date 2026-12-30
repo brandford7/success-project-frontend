@@ -7,14 +7,16 @@ import { leagueSlug } from "~/utils/sitemap";
 // Promotions (client-loaded, after hydration): ONE quiet "Bet these tips at <partner>" line under the list when it has
 // open tips (never a link per row), and at most one sponsored row after the 8th fixture when the admin switched list
 // rows on (never for VIPs). `promos=false` opts out (pages that already carry an offer line, locked teasers).
-const props = withDefaults(defineProps<{ tips: Tip[]; predicted?: Set<string>; order?: "asc" | "desc"; groupByDay?: boolean; dayLevel?: 2 | 3; marketing?: boolean; hideVip?: boolean; promos?: boolean }>(), { order: "asc", groupByDay: true, dayLevel: 2, promos: true });
+// Tipster lists pass `house=false`: rows are not links (tipster tips have no house tip page), there is no Predict button
+// and league sub-headings do not link to the house league hubs.
+const props = withDefaults(defineProps<{ tips: Tip[]; predicted?: Set<string>; order?: "asc" | "desc"; groupByDay?: boolean; dayLevel?: 2 | 3; marketing?: boolean; hideVip?: boolean; promos?: boolean; house?: boolean }>(), { order: "asc", groupByDay: true, dayLevel: 2, promos: true, house: true });
 const emit = defineEmits<{ predict: [Tip] }>();
 // League sub-headings link to the league hub (/tips/league/<slug>) when the league has a free tip in the list (hubs
 // list free tips, so a VIP-only league would 404) and the list is not already on that hub.
 const route = useRoute();
 function leagueLink(lg: { name: string; items: Tip[] }): string | null {
   // a name that slugs to nothing (no Latin letters or digits) has no hub URL
-  if (!lg.name || !leagueSlug(lg.name) || !lg.items.some((t) => !t.isVip)) return null;
+  if (!props.house || !lg.name || !leagueSlug(lg.name) || !lg.items.some((t) => !t.isVip)) return null;
   const to = leagueHubPath(lg.name);
   return route.path === to ? null : to;
 }
@@ -62,7 +64,7 @@ const slot = computed(() => (mounted.value ? listRowIndex({ total: props.tips.le
           <p class="flex items-baseline gap-2 bg-surface2 px-3 py-1.5 text-sm sm:px-4"><NuxtLink v-if="leagueLink(lg)" :to="leagueLink(lg)!" class="-my-3 inline-flex min-h-tap items-center font-semibold underline-offset-2 hover:underline">{{ lg.name }}</NuxtLink><span v-else class="font-semibold">{{ lg.name }}</span><span v-if="lg.country" class="text-xs text-muted">{{ lg.country }}</span></p>
           <ul class="divide-y divide-line">
             <template v-for="t in lg.items" :key="t.id">
-              <li><TipsFixtureRow :tip="t" :heading-level="dayLevel === 2 ? 3 : 4" v-bind="{ ...(marketing ? { marketing: true } : {}), ...(hideVip ? { hideVip: true } : {}) }" :predicted="predicted?.has(t.id)" @predict="emit('predict', $event)" /></li>
+              <li><TipsFixtureRow :tip="t" :heading-level="dayLevel === 2 ? 3 : 4" v-bind="{ ...(marketing ? { marketing: true } : {}), ...(hideVip ? { hideVip: true } : {}), ...(house ? {} : { link: false, predictable: false }) }" :predicted="predicted?.has(t.id)" @predict="emit('predict', $event)" /></li>
               <li v-if="slot >= 0 && flat.get(t.id) === slot && row.items.value[0]"><PromoSponsoredRow :item="row.items.value[0]" :href="row.href(row.items.value[0])" /></li>
             </template>
           </ul>

@@ -23,6 +23,8 @@ export interface Tip {
   /** admin only: when a scheduled tip becomes public (null / absent = published) */
   publishAt?: string | null;
   createdBy: { id: string };
+  /** admin lists with source=tipster|all only: whose tip it is (house tips have none) */
+  tipster?: { id: string; handle: string; displayName: string; status: string } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -69,6 +71,10 @@ export interface QueryTipsDto {
   market?: string;
   /** what `search` matches: team names (default) or team names and the league (admin list) */
   searchIn?: "teams" | "teams_league";
+  /** admin only: house tips (default), tipster tips, or both; ignored for everyone else */
+  source?: "house" | "tipster" | "all";
+  /** admin only: pending tips whose kickoff has passed */
+  needsResult?: boolean;
 }
 
 export interface PaginatedTipsResponse {

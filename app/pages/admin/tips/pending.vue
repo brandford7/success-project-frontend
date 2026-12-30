@@ -13,7 +13,8 @@ useSeoMeta({ title: "Admin: settle tips", robots: "noindex" });
 const api = useApiServices();
 const route = useRoute();
 const router = useRouter();
-const scope = computed(() => (route.query.scope === "all" ? "all" : "past")); // default: the work queue (past kickoff)
+// default: the house work queue (past kickoff); "tipster" = tipster tips past kickoff (settled here like house tips)
+const scope = computed(() => (route.query.scope === "all" ? "all" : route.query.scope === "tipster" ? "tipster" : "past"));
 
 const rows = ref<Tip[]>([]);
 const loading = ref(true);
@@ -26,7 +27,9 @@ const busy = ref(false);
 async function load() {
   loading.value = true; failed.value = false;
   try {
-    const r = await api.tips.list({ status: "pending" as any, page: 1, limit: 100 });
+    const r = scope.value === "tipster"
+      ? await api.tips.list({ source: "tipster", needsResult: true, page: 1, limit: 100 })
+      : await api.tips.list({ status: "pending" as any, page: 1, limit: 100 });
     const now = Date.now();
     rows.value = r.data
       .filter((t) => scope.value === "all" || +new Date(t.kickoffTime) < now)
@@ -166,9 +169,10 @@ const label = (r: string) => r.charAt(0).toUpperCase() + r.slice(1);
 <template>
   <div>
     <AdminPageHeader title="Settle tips" :crumbs="[{ to: '/admin', label: 'Admin' }, { label: 'Settle' }]">
-      <div class="seg-group grid-cols-2" role="radiogroup" aria-label="Which tips">
+      <div class="seg-group grid-cols-3" role="radiogroup" aria-label="Which tips">
         <button type="button" role="radio" class="seg px-3" :aria-checked="scope === 'past'" @click="router.replace({ query: {} })">Past kickoff</button>
         <button type="button" role="radio" class="seg px-3" :aria-checked="scope === 'all'" @click="router.replace({ query: { scope: 'all' } })">All pending</button>
+        <button type="button" role="radio" class="seg px-3" :aria-checked="scope === 'tipster'" @click="router.replace({ query: { scope: 'tipster' } })">Tipster tips</button>
       </div>
     </AdminPageHeader>
     <p class="mb-3 max-w-[75ch] text-muted"><span class="sm:hidden">Enter the final scores, check the suggested results, then settle them together. This scores predictions and cannot be undone here.</span><span class="hidden sm:inline">Enter each final score: the result is suggested from the pick for common full-time markets. Check it, change it if needed, then settle them together. Settling scores predictions and cannot be undone here.</span></p>
@@ -176,13 +180,13 @@ const label = (r: string) => r.charAt(0).toUpperCase() + r.slice(1);
     <div class="card overflow-hidden">
       <div v-if="loading" class="space-y-px"><div v-for="i in 5" :key="i" class="skeleton h-16 rounded-none" /></div>
       <UiEmptyState v-else-if="failed" title="Pending tips did not load" icon="alert"><UiButton size="sm" @click="load">Retry</UiButton></UiEmptyState>
-      <UiEmptyState v-else-if="!rows.length" title="Nothing waiting" :text="scope === 'past' ? 'Every tip past kickoff is settled.' : 'There are no pending tips.'" icon="listChecks" />
+      <UiEmptyState v-else-if="!rows.length" title="Nothing waiting" :text="scope === 'past' ? 'Every house tip past kickoff is settled.' : scope === 'tipster' ? 'Every tipster tip past kickoff is settled.' : 'There are no pending tips.'" icon="listChecks" />
       <ul v-else class="divide-y divide-line">
         <!-- phones: match + note button on top, then score boxes and Won/Lost/Void on one row.
              sm and up: match | scores | result | note in one row. -->
         <li v-for="t in rows" :key="t.id" class="settle-row grid gap-x-3 px-4 py-2.5 sm:gap-x-4 sm:py-3" :class="drafts[t.id].done ? 'bg-surface2' : drafts[t.id].error ? 'bg-lost-soft/40' : ''">
           <div class="min-w-0 [grid-area:info] sm:self-center">
-            <p class="font-semibold leading-snug">{{ t.match }} <UiVipBadge v-if="t.isVip" /></p>
+            <p class="font-semibold leading-snug">{{ t.match }} <UiVipBadge v-if="t.isVip" /><span v-if="t.tipster" class="ml-1 text-xs font-normal text-muted">by @{{ t.tipster.handle }}</span></p>
             <p class="flex flex-wrap gap-x-3 text-xs text-muted"><span>{{ t.league }}</span><span>{{ formatPick(t.pick) }} <span class="tabular-nums">@ {{ Number(t.odds).toFixed(2) }}</span></span><span v-if="t.category" class="hidden sm:inline">{{ formatMarket(t.category) }}</span></p>
             <p class="text-xs" :class="started(t) ? 'font-semibold text-lost' : 'text-muted'">{{ started(t) ? sinceKickoff(t) : `Kicks off ${formatShortDateTime(t.kickoffTime)} GMT, only Void allowed before kickoff` }}</p>
           </div>

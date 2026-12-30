@@ -23,7 +23,7 @@ export const SITEMAP_TIP_CAP = 500;
 
 // Static pages: their content changes with the tips (home, tips, leaderboard) or on a known date (legal pages).
 const LEGAL: Record<string, string> = {
-  "/terms": "2026-12-24",
+  "/terms": "2026-12-30",
   "/privacy": "2026-12-24",
   "/responsible-gambling": "2026-12-28",
 };
@@ -62,6 +62,7 @@ export function sitemapEntries(input: SitemapInput): SitemapEntry[] {
     { loc: "/leaderboard", lastmod: latestResult },
     { loc: "/vip/pricing", lastmod: now },
     { loc: "/bookmakers", lastmod: now },
+    { loc: "/tipsters", lastmod: now },
     ...Object.entries(LEGAL).map(([loc, d]) => ({ loc, lastmod: `${d}T00:00:00.000Z` })),
   ];
 

@@ -3,7 +3,8 @@ import type { Tip } from "~/types/tip";
 // One fixture as a scoreboard row: fixed time/state column, two team rows with initials badges and the score on the
 // right, then the pick + odds as one compact chip and the outcome as words. Status reads from typography and the
 // score, never from coloured stripes.
-const props = withDefaults(defineProps<{ tip: Tip; predicted?: boolean; link?: boolean; headingLevel?: 2 | 3 | 4; showLeague?: boolean; marketing?: boolean; hideVip?: boolean }>(), { headingLevel: 3, link: true });
+// `predictable=false`: no Predict button (tipster tips: predictions are for house tips only).
+const props = withDefaults(defineProps<{ tip: Tip; predicted?: boolean; link?: boolean; headingLevel?: 2 | 3 | 4; showLeague?: boolean; marketing?: boolean; hideVip?: boolean; predictable?: boolean }>(), { headingLevel: 3, link: true, predictable: true });
 const emit = defineEmits<{ predict: [Tip] }>();
 
 const kickoff = computed(() => new Date(props.tip.kickoffTime));
@@ -20,7 +21,7 @@ onMounted(() => { now.value = Date.now(); timer = setInterval(() => (now.value =
 onBeforeUnmount(() => clearInterval(timer));
 const inPlay = computed(() => !settled.value && now.value !== null && kickoff.value.getTime() <= now.value);
 const countdown = computed(() => (now.value === null || settled.value ? null : kickoffCountdown(kickoff.value, now.value)));
-const canPredict = computed(() => !settled.value && now.value !== null && !inPlay.value && !locked.value);
+const canPredict = computed(() => props.predictable && !settled.value && now.value !== null && !inPlay.value && !locked.value);
 // kickoff in the visitor's zone: GMT in the server HTML, local after mount (same two-line shape, so nothing shifts)
 const tz = useViewerTimeZone();
 const time = computed(() => formatKickoffTime(kickoff.value, tz.value));

@@ -5,6 +5,7 @@ const { helpline, licence } = useRuntimeConfig().public;
 const links = [
   { to: "/tips", label: "Tips" },
   { to: "/leaderboard", label: "Leaderboard" },
+  { to: "/tipsters", label: "Tipsters" },
   { to: "/vip/pricing", label: "VIP plans" },
   { to: "/bookmakers", label: "Bookmakers" },
   { to: "/terms", label: "Terms of use" },

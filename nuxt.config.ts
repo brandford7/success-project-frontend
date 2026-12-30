@@ -121,6 +121,8 @@ export default defineNuxtConfig({
         "lucide:megaphone",
         "lucide:upload",
         "lucide:image",
+        "lucide:user-check",
+        "lucide:user-plus",
       ],
       scan: true,
     },
@@ -167,6 +169,9 @@ export default defineNuxtConfig({
     "/tips/market/**": { swr: 60 },
     "/results": { swr: 60 },
     "/leaderboard": { swr: 30 },
+    // tipster table: SSR'd, cached like /tips. Profiles (/tipsters/<handle>) are SSR'd uncached (no wildcard rule, so
+    // /tipsters/apply never inherits a cache rule).
+    "/tipsters": { swr: 60 },
     "/vip/pricing": { swr: 300 },
     // partner comparison: SSR'd for search, cached 60 s PER VISITOR COUNTRY (offers are country-targeted). `varies`
     // keys the cache on cf-ipcountry and keeps that header on the cached render, which forwards it to the API as
@@ -181,6 +186,7 @@ export default defineNuxtConfig({
     "/tips/leagues/_payload.json": { swr: 60 },
     "/results/_payload.json": { swr: 60 },
     "/leaderboard/_payload.json": { swr: 30 },
+    "/tipsters/_payload.json": { swr: 60 },
     "/vip/pricing/_payload.json": { swr: 300 },
     "/bookmakers/_payload.json": { cache: { swr: true, maxAge: 60, varies: ["cf-ipcountry"] } },
     "/dashboard": { ssr: false, headers: PRIVATE },
@@ -188,6 +194,8 @@ export default defineNuxtConfig({
     "/predictions": { ssr: false, headers: PRIVATE },
     "/achievements": { ssr: false, headers: PRIVATE },
     "/tips/vip": { ssr: false, headers: PRIVATE },
+    "/tipsters/apply": { ssr: false, headers: PRIVATE },
+    "/tipster": { ssr: false, headers: PRIVATE },
     "/vip/callback": { ssr: false, headers: PRIVATE },
     "/vip/success": { ssr: false, headers: PRIVATE },
     "/admin/**": { ssr: false, headers: PRIVATE },

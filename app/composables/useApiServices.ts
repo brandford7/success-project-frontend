@@ -5,6 +5,10 @@ import type { NotificationPreferences, PushDevice } from "~/types/notifications"
 import type { PaginatedTipsResponse, QueryTipsDto, Tip, TipStatistics } from "~/types/tip";
 import type { AdminPartner, PartnerInput, PromoSettings, PromoStats } from "~/types/promotions";
 import type { Placement } from "~/utils/promotions";
+import type {
+  AdminTipsterDetail, AdminTipsterList, MyTipster, OwnTipsterProfile, OwnTipsterTip, Paged, PublicTipsterProfile, TipsterApplication,
+  TipsterListItem, TipsterSort, TipsterStatus, TipsterTipInput,
+} from "~/types/tipsters";
 
 /** Thin, typed wrappers around the backend. Pages/components never build URLs themselves. */
 export function useApiServices() {
@@ -23,8 +27,31 @@ export function useApiServices() {
       get: (id: string) => $api.get<Tip>(`/tips/${id}`).then((r) => r.data),
       stats: () => $api.get<TipStatistics>("/tips/statistics").then((r) => r.data),
     },
+    /** Tipster marketplace: public list and profiles, and the signed-in tipster's own profile and tips. */
+    tipsters: {
+      list: (q: { sort?: TipsterSort; page?: number; limit?: number } = {}) => $api.get<Paged<TipsterListItem>>("/tipsters", { params: q }).then((r) => r.data),
+      profile: (handle: string, page = 1) => $api.get<PublicTipsterProfile>(`/tipsters/${encodeURIComponent(handle)}`, { params: page > 1 ? { page } : {} }).then((r) => r.data),
+      me: () => $api.get<MyTipster>("/tipsters/me").then((r) => r.data),
+      apply: (body: TipsterApplication) => $api.post<{ profile: OwnTipsterProfile }>("/tipsters/apply", body).then((r) => r.data.profile),
+      updateMe: (body: Partial<TipsterApplication>) => $api.patch<{ profile: OwnTipsterProfile }>("/tipsters/me", body).then((r) => r.data.profile),
+      myTips: (page = 1) => $api.get<{ upcoming: OwnTipsterTip[]; settled: Paged<OwnTipsterTip> }>("/tipsters/me/tips", { params: { page } }).then((r) => r.data),
+      postTip: (body: TipsterTipInput) => $api.post<OwnTipsterTip>("/tipsters/me/tips", body).then((r) => r.data),
+      updateTip: (id: string, body: TipsterTipInput) => $api.patch<OwnTipsterTip>(`/tipsters/me/tips/${id}`, body).then((r) => r.data),
+      deleteTip: (id: string) => $api.delete(`/tipsters/me/tips/${id}`),
+    },
+    /** Tipster review (admin only). */
+    adminTipsters: {
+      list: (q: { status?: TipsterStatus; page?: number; limit?: number } = {}) => $api.get<AdminTipsterList>("/admin/tipsters", { params: q }).then((r) => r.data),
+      get: (id: string) => $api.get<AdminTipsterDetail>(`/admin/tipsters/${id}`).then((r) => r.data),
+      approve: (id: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/approve`).then((r) => r.data.profile),
+      reject: (id: string, reason: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/reject`, { reason }).then((r) => r.data.profile),
+      suspend: (id: string, reason: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/suspend`, { reason }).then((r) => r.data.profile),
+      reinstate: (id: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/reinstate`).then((r) => r.data.profile),
+    },
     leagues: {
       popular: (limit = 10) => $api.get<{ name: string; country?: string }[]>("/leagues/popular", { params: { limit } }).then((r) => r.data),
+      /** public league search (name or country), busiest first, max 20 */
+      search: (q: string) => $api.get<{ id: string; name: string; country: string }[]>("/leagues/search", { params: { q } }).then((r) => r.data),
     },
     auth: {
       verifyEmail: (token: string) => $api.post<{ message: string }>("/auth/verify-email", { token }, { skipAuthRefresh: true }).then((r) => r.data),
