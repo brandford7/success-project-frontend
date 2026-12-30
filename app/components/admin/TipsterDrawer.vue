@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { toast } from "@hoppscotch/vue-sonner";
-import type { AdminTipsterDetail, OwnTipsterProfile } from "~/types/tipsters";
-import { REASON_MAX, TIPSTER_STATUS_LABEL, asFixtureTip, formatUnits, formatPct, recordLine, unitsTone } from "~/utils/tipsters";
+import type { AdminTipsterDetail, OwnTipsterProfile, OwnTipsterTip } from "~/types/tipsters";
+import { REASON_MAX, STRIKE_NOTE, TIPSTER_STATUS_LABEL, asFixtureTip, formatUnits, formatPct, recordLine, stampLabel, unitsTone } from "~/utils/tipsters";
 import { formatDate } from "~/utils/format";
 // Right-hand drawer (full-screen sheet on phones) to review one tipster: application, contact, record and recent
 // tips, then approve / reject / suspend / reinstate. Reject and suspend need a reason, which the tipster sees.
+// Also: requested display-name changes (approve / reject), the profile change log, and per tip the posting time next
+// to the kickoff with "Void: posted after kick-off / wrong fixture", which records a strike (3+ = consider suspending).
 const props = defineProps<{ tipsterId: string | null; returnTo?: () => HTMLElement | null }>();
 const emit = defineEmits<{ close: []; changed: [OwnTipsterProfile & { userId?: string }] }>();
 const api = useApiServices();
@@ -47,6 +49,38 @@ async function act(kind: "approve" | "reject" | "suspend" | "reinstate") {
     await load();
   } catch (e) { toast.error(apiMessage(e, "That did not work")); } finally { busy.value = false; }
 }
+async function reviewName(approve: boolean) {
+  if (!p.value) return;
+  busy.value = true;
+  try {
+    const out = approve ? await api.adminTipsters.approveName(p.value.id) : await api.adminTipsters.rejectName(p.value.id);
+    toast.success(approve ? "New name approved" : "Name change rejected");
+    emit("changed", out);
+    await load();
+  } catch (e) { toast.error(apiMessage(e, "That did not work")); } finally { busy.value = false; }
+}
+
+/* strike: void a tip as posted after kick-off or for a wrong fixture */
+const strikeFor = ref<string | null>(null);
+const strikeReason = ref("");
+const strikeError = ref("");
+function startStrike(id: string) { strikeFor.value = id; strikeReason.value = ""; strikeError.value = ""; nextTick(() => document.getElementById("ts-strike")?.focus()); }
+async function confirmStrike() {
+  if (!strikeFor.value) return;
+  const r = strikeReason.value.trim();
+  if (r.length < 3) { strikeError.value = "Say what was wrong, for example the real kickoff time."; document.getElementById("ts-strike")?.focus(); return; }
+  busy.value = true;
+  try {
+    const out = await api.adminTipsters.strike(strikeFor.value, r);
+    toast.success(out.considerSuspending ? `Tip voided. ${out.strikes} strikes: consider suspending` : `Tip voided. Strike ${out.strikes} recorded`);
+    strikeFor.value = null;
+    await load();
+  } catch (e) { toast.error(apiMessage(e, "That did not work")); } finally { busy.value = false; }
+}
+const struck = (t: OwnTipsterTip) => !!t.resultNotes?.startsWith(STRIKE_NOTE);
+const FIELD_LABEL: Record<string, string> = { bio: "About", leagues: "Leagues", displayName: "Display name" };
+const ACTION_LABEL: Record<string, string> = { live: "changed", requested: "change requested", approved: "change approved", rejected: "change rejected" };
+
 const STATUS_CLS: Record<string, string> = { pending: "bg-info-soft text-info", active: "bg-won-soft text-won", rejected: "bg-void-soft text-void", suspended: "bg-lost-soft text-lost" };
 const recent = computed(() => (detail.value?.recentTips ?? []).map(asFixtureTip));
 const fieldId = useId();
@@ -74,8 +108,20 @@ const fieldId = useId();
                 <dt class="text-muted">Leagues</dt><dd>{{ p.leagues.length ? p.leagues.join(", ") : "Not given" }}</dd>
                 <template v-if="p.rejectionReason"><dt class="text-muted">Rejected because</dt><dd>{{ p.rejectionReason }}</dd></template>
                 <template v-if="p.suspendedReason"><dt class="text-muted">Suspended because</dt><dd>{{ p.suspendedReason }}</dd></template>
+                <dt class="text-muted">Strikes</dt>
+                <dd>{{ p.strikes }}<template v-if="p.lastStrikeAt"><span class="text-xs text-muted">, last {{ formatDate(p.lastStrikeAt) }}<template v-if="p.lastStrikeReason">: {{ p.lastStrikeReason }}</template></span></template></dd>
               </dl>
+              <p v-if="p.considerSuspending" class="mt-2 flex items-start gap-2 font-semibold text-lost" role="status"><UiIcon name="alert" :size="16" class="mt-0.5 shrink-0" />{{ p.strikes }} strikes for tips posted after kick-off or for wrong fixtures. Consider suspending this tipster.</p>
               <NuxtLink v-if="p.status === 'active'" :to="`/tipsters/${p.handle}`" target="_blank" class="mt-2 inline-flex min-h-tap items-center gap-1 font-semibold text-primary underline-offset-2 hover:underline">Public profile<UiIcon name="externalLink" :size="14" /></NuxtLink>
+            </section>
+
+            <section v-if="p.pendingDisplayName" aria-labelledby="ts-name-h">
+              <h3 id="ts-name-h" class="label">Name change</h3>
+              <p>Wants to change <span class="font-semibold">{{ p.displayName }}</span> to <span class="font-semibold">{{ p.pendingDisplayName }}</span>. The public profile keeps the current name until you approve.</p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <UiButton size="sm" :disabled="busy" @click="reviewName(true)"><UiIcon name="check" :size="16" />Approve name</UiButton>
+                <UiButton size="sm" variant="secondary" :disabled="busy" @click="reviewName(false)">Reject name</UiButton>
+              </div>
             </section>
 
             <section v-if="detail.stats.total" aria-labelledby="ts-rec-h">
@@ -86,7 +132,33 @@ const fieldId = useId();
             <section v-if="recent.length" aria-labelledby="ts-tips-h">
               <h3 id="ts-tips-h" class="label">Latest tips</h3>
               <ul class="fx-panel divide-y divide-line overflow-hidden rounded-card border border-line">
-                <li v-for="t in recent" :key="t.id"><TipsFixtureRow :tip="t" :link="false" :predictable="false" show-league :heading-level="4" /></li>
+                <li v-for="(t, i) in recent" :key="t.id">
+                  <TipsFixtureRow :tip="t" :link="false" :predictable="false" show-league :heading-level="4" />
+                  <div class="flex flex-wrap items-center justify-between gap-2 px-3 pb-2 text-xs text-muted sm:px-4">
+                    <span>{{ stampLabel("Posted", detail.recentTips[i].postedAt) }}<template v-if="detail.recentTips[i].editedAt"> · {{ stampLabel("Edited", detail.recentTips[i].editedAt) }}</template></span>
+                    <span v-if="struck(detail.recentTips[i])" class="font-semibold text-fg">Voided with a strike</span>
+                    <button v-else-if="strikeFor !== t.id" type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="startStrike(t.id)">Void: posted after kick-off / wrong fixture</button>
+                  </div>
+                  <div v-if="strikeFor === t.id" class="space-y-2 px-3 pb-3 sm:px-4">
+                    <label for="ts-strike" class="label">What was wrong<span class="text-lost" aria-hidden="true"> *</span></label>
+                    <textarea id="ts-strike" v-model="strikeReason" rows="2" :maxlength="REASON_MAX" class="input" :class="strikeError ? 'input-error' : ''" :aria-invalid="strikeError ? 'true' : undefined" aria-describedby="ts-strike-h" />
+                    <p id="ts-strike-h" class="text-xs" :class="strikeError ? 'text-lost' : 'text-muted'" :role="strikeError ? 'alert' : undefined">{{ strikeError || "For example: real kickoff 15:00, posted 15:20. The tip becomes void and the tipster gets a strike." }}</p>
+                    <div class="flex gap-2">
+                      <UiButton size="sm" variant="danger" :loading="busy" @click="confirmStrike">Void and add strike</UiButton>
+                      <UiButton size="sm" variant="ghost" @click="strikeFor = null">Cancel</UiButton>
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </section>
+
+            <section v-if="detail.profileEdits.length" aria-labelledby="ts-edits-h">
+              <h3 id="ts-edits-h" class="label">Profile changes</h3>
+              <ul class="divide-y divide-line rounded-card border border-line">
+                <li v-for="(e, i) in detail.profileEdits" :key="i" class="px-3 py-2">
+                  <p class="text-xs text-muted">{{ formatDate(e.editedAt) }} · {{ FIELD_LABEL[e.field] ?? e.field }} {{ ACTION_LABEL[e.action] ?? e.action }}</p>
+                  <p class="whitespace-pre-line break-words"><span class="text-muted line-through">{{ e.oldValue || "(empty)" }}</span> → {{ e.newValue || "(empty)" }}</p>
+                </li>
               </ul>
             </section>
 

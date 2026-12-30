@@ -42,6 +42,10 @@ export interface TipsterTip {
   awayScore: number | null;
   resultNotes: string | null;
   isVip: false;
+  /** When the tipster posted it (server time): compare with the real kickoff. */
+  postedAt: string;
+  /** Last edit of pick, odds or reasoning, or null. */
+  editedAt: string | null;
 }
 
 export interface OwnTipsterTip extends TipsterTip {
@@ -74,6 +78,8 @@ export interface OwnTipsterProfile {
   id: string;
   handle: string;
   displayName: string;
+  /** A new display name waiting for admin review. */
+  pendingDisplayName: string | null;
   bio: string;
   leagues: string[];
   status: TipsterStatus;
@@ -113,6 +119,8 @@ export interface AdminTipsterRow {
   id: string;
   handle: string;
   displayName: string;
+  pendingDisplayName: string | null;
+  strikes: number;
   bio: string;
   leagues: string[];
   status: TipsterStatus;
@@ -133,8 +141,37 @@ export interface AdminTipsterList extends Paged<AdminTipsterRow> {
 }
 
 export interface AdminTipsterDetail {
-  profile: OwnTipsterProfile & { userId: string; reviewedById: string | null };
+  profile: OwnTipsterProfile & {
+    userId: string;
+    reviewedById: string | null;
+    strikes: number;
+    lastStrikeReason: string | null;
+    lastStrikeAt: string | null;
+    considerSuspending: boolean;
+  };
   user: { email: string | null; emailVerifiedAt: string | null; createdAt: string } | null;
   stats: TipsterStats;
   recentTips: OwnTipsterTip[];
+  profileEdits: ProfileEdit[];
+}
+
+export interface ProfileEdit {
+  field: "bio" | "leagues" | "displayName" | string;
+  action: "live" | "requested" | "approved" | "rejected" | string;
+  oldValue: string | null;
+  newValue: string | null;
+  editedAt: string;
+}
+
+export interface TipsterTipEditInput {
+  pick?: string;
+  odds?: number;
+  reasoning?: string;
+}
+
+export interface StrikeResult {
+  tipId: string;
+  status: "void";
+  strikes: number;
+  considerSuspending: boolean;
 }

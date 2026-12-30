@@ -64,7 +64,7 @@ const slot = computed(() => (mounted.value ? listRowIndex({ total: props.tips.le
           <p class="flex items-baseline gap-2 bg-surface2 px-3 py-1.5 text-sm sm:px-4"><NuxtLink v-if="leagueLink(lg)" :to="leagueLink(lg)!" class="-my-3 inline-flex min-h-tap items-center font-semibold underline-offset-2 hover:underline">{{ lg.name }}</NuxtLink><span v-else class="font-semibold">{{ lg.name }}</span><span v-if="lg.country" class="text-xs text-muted">{{ lg.country }}</span></p>
           <ul class="divide-y divide-line">
             <template v-for="t in lg.items" :key="t.id">
-              <li><TipsFixtureRow :tip="t" :heading-level="dayLevel === 2 ? 3 : 4" v-bind="{ ...(marketing ? { marketing: true } : {}), ...(hideVip ? { hideVip: true } : {}), ...(house ? {} : { link: false, predictable: false }) }" :predicted="predicted?.has(t.id)" @predict="emit('predict', $event)" /></li>
+              <li><TipsFixtureRow :tip="t" :heading-level="dayLevel === 2 ? 3 : 4" v-bind="{ ...(marketing ? { marketing: true } : {}), ...(hideVip ? { hideVip: true } : {}), ...(house ? {} : { link: false, predictable: false }) }" :predicted="predicted?.has(t.id)" @predict="emit('predict', $event)" /><slot name="after" :tip="t" /></li>
               <li v-if="slot >= 0 && flat.get(t.id) === slot && row.items.value[0]"><PromoSponsoredRow :item="row.items.value[0]" :href="row.href(row.items.value[0])" /></li>
             </template>
           </ul>

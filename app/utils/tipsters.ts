@@ -1,4 +1,5 @@
 import type { FormLetter, TipsterStats, TipsterTipInput } from "~/types/tipsters";
+import { bannedMessage, bannedPhrase, brandProblem, contactProblem, displayNameStaffProblem, handleReserved, visibleAlnum } from "./tipster-text";
 
 /**
  * Tipster marketplace rules on the client, mirroring the API (backend src/tipsters/tipster-rules.ts and
@@ -9,7 +10,7 @@ export const HANDLE_RE = /^[a-z0-9_-]{3,24}$/;
 export const RESERVED_HANDLES = new Set([
   "admin", "administrator", "api", "apply", "me", "mod", "moderator", "new", "official", "root", "staff", "success",
   "successsecrets", "successsecretsbet", "ssb", "support", "help", "team", "tips", "tipster", "tipsters", "vip", "system",
-  "settings", "dashboard",
+  "settings", "dashboard", "sitemap",
 ]);
 export const DISPLAY_NAME_MIN = 2;
 export const DISPLAY_NAME_MAX = 40;
@@ -22,7 +23,7 @@ export const LOCK_BEFORE_KICKOFF_MS = 5 * 60_000;
 export const MAX_AHEAD_MS = 14 * 86_400_000;
 export const DAILY_TIP_CAP = 10;
 export const ODDS_MIN = 1.1;
-export const ODDS_MAX = 20;
+export const ODDS_MAX = 10;
 export const RANKED_MIN_SETTLED = 10;
 
 /** The markets tipsters can use: category -> picks (the stored labels). */
@@ -38,33 +39,29 @@ export const SORT_OPTIONS: { value: "profit" | "winRate" | "tips"; label: string
   { value: "tips", label: "Most tips" },
 ];
 
-const BANNED: { label: string; re: RegExp }[] = [
-  { label: "sure win", re: /\bsure[\s-]*wins?\b/i },
-  { label: "sure odds", re: /\bsure[\s-]*odds\b/i },
-  { label: "guaranteed", re: /\bguarantee(?:d|s)?\b/i },
-  { label: "100%", re: /\b100\s*(?:%|percent\b|per\s+cent\b)/i },
-  { label: "fixed match", re: /\bfixed[\s-]*match(?:es)?\b/i },
-  { label: "no loss", re: /\bno[\s-]*loss(?:es)?\b/i },
-  { label: "risk free", re: /\brisk[\s-]*free\b/i },
-];
-
-/** The first wording that promises a result, or null. */
-export function bannedPhrase(...texts: (string | null | undefined)[]): string | null {
-  for (const t of texts) {
-    if (!t) continue;
-    const text = t.replace(/_+/g, " ");
-    for (const b of BANNED) if (b.re.test(text)) return b.label;
-  }
-  return null;
-}
-
-export const bannedMessage = (phrase: string) =>
-  `Remove "${phrase}": wording that promises a result is not allowed. Every tip can lose.`;
-
 export function handleProblem(h: string): string | null {
   if (!HANDLE_RE.test(h)) return "3 to 24 characters: lowercase letters, numbers, _ or -";
-  if (RESERVED_HANDLES.has(h) || RESERVED_HANDLES.has(h.replace(/[-_]/g, ""))) return "That handle is reserved. Choose another one";
+  if ((h.match(/[a-z0-9]/g) ?? []).length < 3) return "At least 3 letters or numbers";
+  if (RESERVED_HANDLES.has(h) || RESERVED_HANDLES.has(h.replace(/[-_]/g, "")) || handleReserved(h)) return "That handle is reserved. Choose another one";
   return bannedPhrase(h) ? bannedMessage(bannedPhrase(h)!) : null;
+}
+
+/** Display name: length, 2 visible letters or digits, no staff or site look-alikes, no contact details, no promises. */
+export function displayNameProblem(name: string): string | null {
+  const dn = name.trim();
+  if (dn.length < DISPLAY_NAME_MIN || dn.length > DISPLAY_NAME_MAX) return `${DISPLAY_NAME_MIN} to ${DISPLAY_NAME_MAX} characters`;
+  if (visibleAlnum(dn) < 2) return "At least 2 letters or numbers";
+  const staff = displayNameStaffProblem(dn) ?? brandProblem(dn) ?? contactProblem(dn);
+  if (staff) return staff;
+  const b = bannedPhrase(dn);
+  return b ? bannedMessage(b) : null;
+}
+
+/** Free text (bio, reasoning, match, league): promises, contact details, the site name (bio only). */
+export function textProblem(text: string, opts: { brand?: boolean } = {}): string | null {
+  const b = bannedPhrase(text);
+  if (b) return bannedMessage(b);
+  return contactProblem(text) ?? (opts.brand ? brandProblem(text) : null);
 }
 
 /** Suggest a handle from a display name: "Kofi Mensah" -> "kofi_mensah". */
@@ -77,13 +74,13 @@ export interface ApplicationForm { handle: string; displayName: string; bio: str
 export function applicationProblems(f: ApplicationForm, handleFixed = false): Partial<Record<keyof ApplicationForm, string>> {
   const p: Partial<Record<keyof ApplicationForm, string>> = {};
   if (!handleFixed) { const hp = handleProblem(f.handle.trim()); if (hp) p.handle = hp; }
-  const dn = f.displayName.trim();
-  if (dn.length < DISPLAY_NAME_MIN || dn.length > DISPLAY_NAME_MAX) p.displayName = `${DISPLAY_NAME_MIN} to ${DISPLAY_NAME_MAX} characters`;
-  else if (bannedPhrase(dn)) p.displayName = bannedMessage(bannedPhrase(dn)!);
+  const dp = displayNameProblem(f.displayName);
+  if (dp) p.displayName = dp;
   if (f.bio.trim().length > BIO_MAX) p.bio = `${BIO_MAX} characters at most`;
-  else if (bannedPhrase(f.bio)) p.bio = bannedMessage(bannedPhrase(f.bio)!);
+  else { const bp = textProblem(f.bio, { brand: true }); if (bp) p.bio = bp; }
   if (f.leagues.length > LEAGUES_MAX) p.leagues = `Choose at most ${LEAGUES_MAX} leagues`;
   else if (f.leagues.some((l) => l.length > LEAGUE_MAX)) p.leagues = `League names are ${LEAGUE_MAX} characters at most`;
+  else { const lp = contactProblem(...f.leagues); if (lp) p.leagues = lp; }
   return p;
 }
 
@@ -137,9 +134,10 @@ export function tipFormProblems(f: TipForm, now = Date.now()): Partial<Record<ke
   const p: Partial<Record<keyof TipForm, string>> = {};
   const mp = matchProblem(f.match.trim());
   if (mp) p.match = mp;
-  else if (bannedPhrase(f.match)) p.match = bannedMessage(bannedPhrase(f.match)!);
+  else { const tp = textProblem(f.match); if (tp) p.match = tp; }
   if (!f.league.trim()) p.league = "Enter the league";
   else if (f.league.trim().length > 100) p.league = "100 characters at most";
+  else { const tp = textProblem(f.league); if (tp) p.league = tp; }
   const iso = localToIso(f.kickoffLocal);
   if (!iso) p.kickoffLocal = "Choose the kickoff date and time";
   else if (isLocked(iso, now)) p.kickoffLocal = "Kickoff must be at least 5 minutes from now";
@@ -150,10 +148,23 @@ export function tipFormProblems(f: TipForm, now = Date.now()): Partial<Record<ke
   const odds = Number(f.odds.replace(",", "."));
   if (!f.odds.trim() || !Number.isFinite(odds)) p.odds = "Enter the odds, for example 1.85";
   else if (Math.abs(odds * 100 - Math.round(odds * 100)) > 1e-6) p.odds = "2 decimal places at most";
-  else if (odds < ODDS_MIN || odds > ODDS_MAX) p.odds = "Between 1.10 and 20.00";
+  else if (odds < ODDS_MIN || odds > ODDS_MAX) p.odds = `Between ${ODDS_MIN.toFixed(2)} and ${ODDS_MAX.toFixed(2)}`;
   if (f.reasoning.trim().length > REASONING_MAX) p.reasoning = `${REASONING_MAX} characters at most`;
-  else if (bannedPhrase(f.reasoning)) p.reasoning = bannedMessage(bannedPhrase(f.reasoning)!);
+  else { const tp = textProblem(f.reasoning); if (tp) p.reasoning = tp; }
   return p;
+}
+
+/** Problems for an edit: only pick, odds and reasoning can change after posting (the kickoff may have passed the 14-day window check, so it is not re-checked). */
+export function tipEditProblems(f: TipForm): Partial<Record<keyof TipForm, string>> {
+  const all = tipFormProblems(f);
+  const p: Partial<Record<keyof TipForm, string>> = {};
+  for (const k of ["pick", "odds", "reasoning"] as const) if (all[k]) p[k] = all[k];
+  return p;
+}
+
+/** The body of an edit: pick, odds and reasoning only (match, league, kickoff and market are fixed). */
+export function tipEditBody(f: TipForm): { pick: string; odds: number; reasoning: string } {
+  return { pick: f.pick, odds: Number(f.odds.replace(",", ".")), reasoning: f.reasoning.trim() };
 }
 
 export function tipBody(f: TipForm): TipsterTipInput {
@@ -171,15 +182,31 @@ export function tipBody(f: TipForm): TipsterTipInput {
 /* ---------- stats formatting ---------- */
 
 /** "+4.35u" / "−2.00u" / "0.00u" (true minus sign). */
+/** Half away from zero without float noise: roundTo(2.175, 2) === 2.18 (mirrors the API). */
+export function roundTo(n: number, places: number): number {
+  const f = 10 ** places;
+  const r = (Math.sign(n) * Math.round(Number((Math.abs(n) * f).toPrecision(12)))) / f;
+  return Object.is(r, -0) ? 0 : r;
+}
+
 export function formatUnits(n: number): string {
-  const v = Math.round(n * 100) / 100;
+  const v = roundTo(n, 2);
   if (v === 0) return "0.00u";
   return `${v > 0 ? "+" : "\u2212"}${Math.abs(v).toFixed(2)}u`;
 }
-export const unitsTone = (n: number) => (Math.round(n * 100) === 0 ? "text-fg" : n > 0 ? "text-won" : "text-lost");
+export const unitsTone = (n: number) => (roundTo(n, 2) === 0 ? "text-fg" : n > 0 ? "text-won" : "text-lost");
 export const formatPct = (n: number | null, signed = false) =>
-  n === null ? "\u2013" : `${signed && n > 0 ? "+" : n < 0 ? "\u2212" : ""}${Math.abs(n).toFixed(1)}%`;
-export const formatOdds = (n: number | null) => (n === null ? "\u2013" : n.toFixed(2));
+  n === null ? "\u2013" : `${signed && n > 0 ? "+" : n < 0 ? "\u2212" : ""}${roundTo(Math.abs(n), 1).toFixed(1)}%`;
+export const formatOdds = (n: number | null) => (n === null ? "\u2013" : roundTo(n, 2).toFixed(2));
+
+/** "Posted 30 Dec, 14:05" / "Edited ..." in the viewer's zone. */
+export function stampLabel(prefix: "Posted" | "Edited", iso: string | null | undefined, tz?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const s = d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, ...(tz ? { timeZone: tz } : {}) });
+  return `${prefix} ${s}`;
+}
 
 /** API form (newest first, W/L/V) -> FormStrip results (newest on the right). */
 export function formResults(form: FormLetter[]): ("won" | "lost" | "void")[] {
@@ -202,9 +229,13 @@ export function initials(name: string): string {
   return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]?.toUpperCase() ?? "").join("") || "?";
 }
 
+/** resultNotes prefix of a tipster tip voided with a strike (mirrors the API). */
+export const STRIKE_NOTE = "Voided: posted after kick-off or wrong fixture.";
+
 export const TIPSTER_STATUS_LABEL: Record<string, string> = { pending: "Waiting for review", active: "Active", rejected: "Not approved", suspended: "Suspended" };
 
 /** A tipster tip in the shape the fixture components read (they never link or predict on these: `house=false`). */
 export function asFixtureTip<T extends { id: string; kickoffTime: string }>(t: T) {
   return { country: "", createdBy: { id: "" }, createdAt: t.kickoffTime, updatedAt: t.kickoffTime, ...t, isVip: false } as unknown as import("~/types/tip").Tip;
 }
+

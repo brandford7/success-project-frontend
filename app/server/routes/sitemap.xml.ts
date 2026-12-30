@@ -1,7 +1,8 @@
 import { buildSsrHeaders } from "../../utils/ssr";
 import { sitemapEntries, sitemapXml, type SitemapTip } from "../../utils/sitemap";
 
-// Free tip pages (upcoming plus the most recent results), the hub pages and the static pages, each with lastmod.
+// Free tip pages (upcoming plus the most recent results), the hub pages, active tipster profiles and the static pages,
+// each with lastmod.
 // Data comes from the public API, called anonymously (VIP tips are never returned). Any API failure degrades to the
 // static and hub pages instead of an error, so the sitemap itself never 5xxs.
 const PAGE = 100;
@@ -32,14 +33,16 @@ export default defineEventHandler(async (event) => {
     return out;
   }
 
-  const [upcoming, results, facets] = await Promise.all([
+  const [upcoming, results, facets, tipsters] = await Promise.all([
     tips("upcoming", UPCOMING_PAGES),
     tips("results", RESULT_PAGES),
     get<{ leagues?: { league: string; count?: number }[] }>("/tips/facets", {}),
+    // active tipster profiles only (suspended, pending and rejected ones 404 and are never listed)
+    get<{ handle: string; lastmod: string }[]>("/tipsters/sitemap", {}),
   ]);
   const leagues = (facets?.leagues ?? []).filter((l) => l?.league && (l.count ?? 1) > 0).map((l) => l.league);
 
   setHeader(event, "content-type", "application/xml; charset=utf-8");
   setHeader(event, "cache-control", "public, max-age=3600");
-  return sitemapXml(site, sitemapEntries({ upcoming, results, leagues }));
+  return sitemapXml(site, sitemapEntries({ upcoming, results, leagues, tipsters: Array.isArray(tipsters) ? tipsters : [] }));
 });

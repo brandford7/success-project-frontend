@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toast } from "@hoppscotch/vue-sonner";
-import type { MyTipster, OwnTipsterTip, Paged, TipsterTipInput } from "~/types/tipsters";
-import { asFixtureTip, isLocked, locksAtLabel } from "~/utils/tipsters";
+import type { MyTipster, OwnTipsterTip, Paged, TipsterTipEditInput, TipsterTipInput } from "~/types/tipsters";
+import { BIO_MAX, applicationProblems, asFixtureTip, isLocked, locksAtLabel, stampLabel } from "~/utils/tipsters";
 // Tipster dashboard (active tipsters): post a tip, edit or delete open tips until they lock 5 minutes before kickoff,
 // see settled tips and the record. Results are set by Success Secrets Bet, never here.
 definePageMeta({ middleware: "auth" });
@@ -37,6 +37,34 @@ onBeforeUnmount(() => clearInterval(timer));
 const tz = useViewerTimeZone();
 const lockedNow = (t: OwnTipsterTip) => t.status !== "pending" || isLocked(t.kickoffTime, now.value);
 
+/* profile: a new display name waits for admin review; bio edits are live */
+const profileOpen = ref(false);
+const profileBusy = ref(false);
+const profileError = ref("");
+const profileTouched = ref(false);
+const pf = reactive({ displayName: "", bio: "" });
+function openProfile() {
+  const p = me.value?.profile;
+  if (!p) return;
+  pf.displayName = p.pendingDisplayName ?? p.displayName; pf.bio = p.bio;
+  profileError.value = ""; profileTouched.value = false; profileOpen.value = true;
+}
+const profileProblems = computed(() => {
+  const p = me.value?.profile;
+  return applicationProblems({ handle: p?.handle ?? "", displayName: pf.displayName, bio: pf.bio, leagues: [] }, true);
+});
+async function saveProfile() {
+  profileTouched.value = true;
+  if (Object.keys(profileProblems.value).length) return;
+  profileBusy.value = true; profileError.value = "";
+  try {
+    const p = await api.tipsters.updateMe({ displayName: pf.displayName.trim(), bio: pf.bio.trim() });
+    if (me.value) me.value.profile = p;
+    profileOpen.value = false;
+    toast.success(p.pendingDisplayName ? "Saved. Your new name is waiting for review" : "Profile saved");
+  } catch (e) { profileError.value = apiMessage(e, "Could not save your profile"); } finally { profileBusy.value = false; }
+}
+
 /* post */
 const postBusy = ref(false);
 const postError = ref("");
@@ -60,7 +88,7 @@ const editing = ref<OwnTipsterTip | null>(null);
 const editBusy = ref(false);
 const editError = ref("");
 function openEdit(t: OwnTipsterTip) { editError.value = ""; editing.value = t; }
-async function saveEdit(body: TipsterTipInput) {
+async function saveEdit(body: TipsterTipEditInput) {
   if (!editing.value) return;
   editBusy.value = true; editError.value = "";
   try {
@@ -116,8 +144,12 @@ const totalPages = computed(() => settled.value?.meta.totalPages ?? 1);
             <p class="text-sm text-muted">{{ me.profile.displayName }} · <NuxtLink :to="`/tipsters/${me.profile.handle}`" class="font-semibold text-primary underline-offset-2 hover:underline">@{{ me.profile.handle }}</NuxtLink></p>
           </div>
         </div>
-        <p class="text-sm" :class="left ? 'text-muted' : 'font-semibold text-lost'">{{ me.postedToday ?? 0 }} of {{ me.dailyCap }} tips posted today (GMT)</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <p class="text-sm" :class="left ? 'text-muted' : 'font-semibold text-lost'">{{ me.postedToday ?? 0 }} of {{ me.dailyCap }} tips posted today (GMT)</p>
+          <UiButton size="sm" variant="secondary" @click="openProfile"><UiIcon name="edit" :size="16" />Edit profile</UiButton>
+        </div>
       </div>
+      <p v-if="me.profile.pendingDisplayName" class="mt-3 flex items-start gap-2 text-sm" role="status"><UiIcon name="clock" :size="16" class="mt-0.5 shrink-0 text-muted" /><span>Your new name <span class="font-semibold">{{ me.profile.pendingDisplayName }}</span> is waiting for review. Your profile shows {{ me.profile.displayName }} until it is approved.</span></p>
 
       <section v-if="me.stats" class="mt-6" aria-labelledby="my-record-h">
         <h2 id="my-record-h" class="font-display text-xl">Your record</h2>
@@ -140,7 +172,8 @@ const totalPages = computed(() => settled.value?.meta.totalPages ?? 1);
                     <button type="button" class="btn btn-danger-quiet btn-sm" :aria-label="`Delete ${t.match}`" @click="deleting = t"><UiIcon name="trash" :size="16" />Delete</button>
                   </span>
                 </div>
-                <p v-if="t.reasoning" class="px-3 pb-3 text-sm text-muted sm:px-4">{{ t.reasoning }}</p>
+                <p v-if="t.reasoning" class="px-3 pb-1 text-sm text-muted sm:px-4">{{ t.reasoning }}</p>
+                <p class="px-3 pb-3 text-xs text-muted sm:px-4">{{ stampLabel("Posted", t.postedAt, tz) }}<template v-if="t.editedAt"> · {{ stampLabel("Edited", t.editedAt, tz) }}</template></p>
               </li>
             </ul>
           </section>
@@ -171,10 +204,25 @@ const totalPages = computed(() => settled.value?.meta.totalPages ?? 1);
     </template>
 
     <UiModal :open="!!editing" :title="editing ? `Edit ${editing.match}` : 'Edit tip'" @close="editing = null">
-      <TipstersTipForm v-if="editing" id-prefix="edit" :tip="editing" submit-label="Save tip" :busy="editBusy" :server-error="editError" @submit="saveEdit" @cancel="editing = null" />
+      <TipstersTipForm v-if="editing" id-prefix="edit" :tip="editing" submit-label="Save tip" :busy="editBusy" :server-error="editError" @edit="saveEdit" @cancel="editing = null" />
+    </UiModal>
+    <UiModal :open="profileOpen" title="Edit profile" @close="profileOpen = false">
+      <form id="profile-form" class="space-y-4" novalidate @submit.prevent="saveProfile">
+        <p v-if="profileError" class="rounded-lg bg-lost-soft px-3 py-2 text-lost" role="alert">{{ profileError }}</p>
+        <UiFormField v-model="pf.displayName" label="Display name" required autocomplete="nickname" hint="A new name is checked by Success Secrets Bet before it shows on your profile." :error="profileTouched ? profileProblems.displayName : undefined" />
+        <div>
+          <label for="profile-bio" class="label">About you</label>
+          <textarea id="profile-bio" v-model="pf.bio" rows="4" :maxlength="BIO_MAX" class="input" :class="profileTouched && profileProblems.bio ? 'input-error' : ''" :aria-invalid="profileTouched && profileProblems.bio ? 'true' : undefined" aria-describedby="profile-bio-h" />
+          <p id="profile-bio-h" class="mt-1 text-sm" :class="profileTouched && profileProblems.bio ? 'text-lost' : 'text-muted'">{{ (profileTouched && profileProblems.bio) || `Shows on your profile at once. No links or contact details. ${pf.bio.length}/${BIO_MAX}` }}</p>
+        </div>
+        <div class="flex justify-end gap-2">
+          <UiButton variant="secondary" @click="profileOpen = false">Cancel</UiButton>
+          <UiButton type="submit" :loading="profileBusy">Save profile</UiButton>
+        </div>
+      </form>
     </UiModal>
     <UiModal :open="!!deleting" title="Delete this tip?" @close="deleting = null">
-      <p class="text-sm text-muted"><span class="font-semibold text-fg">{{ deleting?.match }}</span>, {{ deleting?.pick }} at {{ deleting ? Number(deleting.odds).toFixed(2) : "" }}. It is removed from your profile. You can delete a tip only until 5 minutes before kickoff.</p>
+      <p class="text-sm text-muted"><span class="font-semibold text-fg">{{ deleting?.match }}</span>, {{ deleting?.pick }} at {{ deleting ? Number(deleting.odds).toFixed(2) : "" }}. It is removed from your profile but still counts towards today's {{ me?.dailyCap ?? 10 }} tips. You can delete a tip only until 5 minutes before kickoff.</p>
       <div class="mt-5 flex justify-end gap-2">
         <UiButton variant="secondary" @click="deleting = null">Keep it</UiButton>
         <UiButton variant="danger" :loading="deleteBusy" @click="doDelete">Delete tip</UiButton>

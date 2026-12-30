@@ -8,6 +8,8 @@ export interface SitemapInput {
   upcoming: SitemapTip[];
   results: SitemapTip[];
   leagues: string[];
+  /** active tipster profiles (the API lists only active ones) with their last change */
+  tipsters?: { handle: string; lastmod: string }[];
   /** build/deploy time, used for pages that have no data-driven date */
   now?: Date;
 }
@@ -42,6 +44,12 @@ function newest(list: SitemapTip[]): string | null {
   return best;
 }
 
+function newestStamp(list: string[]): string | null {
+  let best: string | null = null;
+  for (const v of list) { const m = day(v); if (m && (!best || m > best)) best = m; }
+  return best;
+}
+
 export interface SitemapEntry { loc: string; lastmod: string }
 
 export function sitemapEntries(input: SitemapInput): SitemapEntry[] {
@@ -62,7 +70,7 @@ export function sitemapEntries(input: SitemapInput): SitemapEntry[] {
     { loc: "/leaderboard", lastmod: latestResult },
     { loc: "/vip/pricing", lastmod: now },
     { loc: "/bookmakers", lastmod: now },
-    { loc: "/tipsters", lastmod: now },
+    { loc: "/tipsters", lastmod: newestStamp((input.tipsters ?? []).map((t) => t.lastmod)) ?? now },
     ...Object.entries(LEGAL).map(([loc, d]) => ({ loc, lastmod: `${d}T00:00:00.000Z` })),
   ];
 
@@ -75,6 +83,14 @@ export function sitemapEntries(input: SitemapInput): SitemapEntry[] {
     out.push({ loc: `/tips/league/${slug}`, lastmod: newest(mine) ?? latest });
   }
   for (const m of MARKET_HUBS) out.push({ loc: `/tips/market/${m}`, lastmod: latest });
+
+  const seenHandle = new Set<string>();
+  for (const t of input.tipsters ?? []) {
+    const h = String(t?.handle ?? "").toLowerCase();
+    if (!/^[a-z0-9_-]{3,24}$/.test(h) || seenHandle.has(h)) continue;
+    seenHandle.add(h);
+    out.push({ loc: `/tipsters/${h}`, lastmod: day(t.lastmod) ?? now });
+  }
 
   const seenTip = new Set<string>();
   for (const t of all) {

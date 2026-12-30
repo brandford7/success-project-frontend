@@ -7,7 +7,7 @@ import type { AdminPartner, PartnerInput, PromoSettings, PromoStats } from "~/ty
 import type { Placement } from "~/utils/promotions";
 import type {
   AdminTipsterDetail, AdminTipsterList, MyTipster, OwnTipsterProfile, OwnTipsterTip, Paged, PublicTipsterProfile, TipsterApplication,
-  TipsterListItem, TipsterSort, TipsterStatus, TipsterTipInput,
+  StrikeResult, TipsterListItem, TipsterSort, TipsterStatus, TipsterTipEditInput, TipsterTipInput,
 } from "~/types/tipsters";
 
 /** Thin, typed wrappers around the backend. Pages/components never build URLs themselves. */
@@ -36,7 +36,7 @@ export function useApiServices() {
       updateMe: (body: Partial<TipsterApplication>) => $api.patch<{ profile: OwnTipsterProfile }>("/tipsters/me", body).then((r) => r.data.profile),
       myTips: (page = 1) => $api.get<{ upcoming: OwnTipsterTip[]; settled: Paged<OwnTipsterTip> }>("/tipsters/me/tips", { params: { page } }).then((r) => r.data),
       postTip: (body: TipsterTipInput) => $api.post<OwnTipsterTip>("/tipsters/me/tips", body).then((r) => r.data),
-      updateTip: (id: string, body: TipsterTipInput) => $api.patch<OwnTipsterTip>(`/tipsters/me/tips/${id}`, body).then((r) => r.data),
+      updateTip: (id: string, body: TipsterTipEditInput) => $api.patch<OwnTipsterTip>(`/tipsters/me/tips/${id}`, body).then((r) => r.data),
       deleteTip: (id: string) => $api.delete(`/tipsters/me/tips/${id}`),
     },
     /** Tipster review (admin only). */
@@ -47,6 +47,10 @@ export function useApiServices() {
       reject: (id: string, reason: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/reject`, { reason }).then((r) => r.data.profile),
       suspend: (id: string, reason: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/suspend`, { reason }).then((r) => r.data.profile),
       reinstate: (id: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/reinstate`).then((r) => r.data.profile),
+      approveName: (id: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/name/approve`).then((r) => r.data.profile),
+      rejectName: (id: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/name/reject`).then((r) => r.data.profile),
+      /** Void a tipster tip as posted after kick-off / wrong fixture, with a strike on the tipster. */
+      strike: (tipId: string, reason: string) => $api.post<StrikeResult>(`/admin/tipsters/tips/${tipId}/strike`, { reason }).then((r) => r.data),
     },
     leagues: {
       popular: (limit = 10) => $api.get<{ name: string; country?: string }[]>("/leagues/popular", { params: { limit } }).then((r) => r.data),

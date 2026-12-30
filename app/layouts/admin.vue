@@ -13,7 +13,9 @@ const nav = [
   { to: "/admin/promotions", label: "Promotions", icon: "megaphone", exact: false },
   { to: "/admin/vip-management", label: "VIP (legacy)", icon: "history", exact: false },
 ];
-const active = (n: (typeof nav)[number]) => (n.exact ? route.path === n.to : route.path.startsWith(n.to) && (!n.not || !route.path.startsWith(n.not)));
+// whole path segments only: /admin/tipsters must not light up "Tips" (/admin/tips)
+const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
+const active = (n: (typeof nav)[number]) => (n.exact ? route.path === n.to : under(route.path, n.to) && (!n.not || !under(route.path, n.not)));
 const env = import.meta.dev ? "Development" : null;
 </script>
 

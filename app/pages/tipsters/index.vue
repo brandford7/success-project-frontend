@@ -61,7 +61,7 @@ const pageTo = (p: number) => ({ path: "/tipsters", query: { ...(sort.value === 
 
       <section class="mt-10 max-w-[65ch]" aria-labelledby="how-h">
         <h2 id="how-h" class="font-display text-xl">How the record is counted</h2>
-        <p class="mt-2 text-sm text-muted">Profit assumes the same stake of 1 unit on every tip: a win adds the odds minus 1, a loss takes away 1, a void (for example a postponed match) counts as nothing. Win rate counts won and lost tips only. Tips lock 5 minutes before kickoff and cannot be changed or deleted afterwards. Tipsters need 10 settled tips before they are ranked.</p>
+        <p class="mt-2 text-sm text-muted">Profit assumes the same stake of 1 unit on every tip: a win adds the odds minus 1, a loss takes away 1, a void (for example a postponed match) counts as nothing. Win rate counts won and lost tips only. Tips lock 5 minutes before kickoff and cannot be changed or deleted afterwards. Tipsters need 10 settled tips before they are ranked. Odds as entered by the tipster, from 1.10 to 10.00; the posting time is shown under every tip.</p>
         <p class="mt-2 text-sm text-muted">Tipsters' tips are their own opinions, not Success Secrets Bet's. Past results do not predict future results. 18+ only: bet only what you can afford to lose.</p>
       </section>
     </div>

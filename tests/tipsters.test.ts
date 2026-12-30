@@ -1,8 +1,11 @@
+import { bannedPhrase, contactProblem } from "../app/utils/tipster-text";
+import { sitemapEntries } from "../app/utils/sitemap";
+import { displayNameProblem, roundTo, tipEditBody, tipEditProblems, stampLabel, applicationProblems as appProblems } from "../app/utils/tipsters";
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  addLeague, applicationProblems, asFixtureTip, bannedPhrase, formResults, formatOdds, formatPct, formatUnits, handleProblem, initials,
+  addLeague, applicationProblems, asFixtureTip, formResults, formatOdds, formatPct, formatUnits, handleProblem, initials,
   isLocked, isoToLocal, localToIso, lockTime, locksAtLabel, matchProblem, recordLine, streakLabel, suggestHandle, tipBody,
   tipFormProblems, unitsTone, TIPSTER_MARKETS, type TipForm,
 } from "../app/utils/tipsters";
@@ -172,5 +175,85 @@ describe("wiring", () => {
       const names = [...src.matchAll(/(?:\bname|icon)="([a-zA-Z]+)"/g), ...src.matchAll(/icon: "([a-zA-Z]+)"/g)].map((m) => m[1]);
       for (const n of names) expect(map, `${f}: ${n}`).toMatch(new RegExp(`\\b${n}: "lucide:`));
     }
+  });
+});
+
+describe("QA fixes: text safety mirrors the API", () => {
+  it.each(["sure\u200Bwin", "ѕurе win", "5ur3 w1n", "s.u.r.e w.i.n", "Ｓｕｒｅ Ｗｉｎ", "my banker", "lock of the day", "cant lose", "zero risk", "100 pct", "fixed games", "guaranty"])(
+    "refuses disguised promise %p",
+    (t) => expect(bannedPhrase(t)).not.toBeNull(),
+  );
+  it.each(["Make sure wingers track back", "Club Guaraní", "Over 2.5 at 1.85"])("allows %p", (t) => expect(bannedPhrase(t)).toBeNull());
+  it.each(["www.tips.com", "tips.net", "t.me/x", "WhatsApp me", "@kofi_tips", "a@b.co", "+233 24 123 4567"])("refuses contact %p", (t) =>
+    expect(contactProblem(t)).not.toBeNull(),
+  );
+  it.each(["Arsenal vs Chelsea", "Scores 3-1 2-0 1-1 4-2", "Dreams F.C.", "Arsenal @ home"])("allows %p", (t) => expect(contactProblem(t)).toBeNull());
+  it("display names: staff, brand, invisible-only", () => {
+    expect(displayNameProblem("Success Secrets Bet")).not.toBeNull();
+    expect(displayNameProblem("SSB tips")).not.toBeNull();
+    expect(displayNameProblem("Kofi Admin")).not.toBeNull();
+    expect(displayNameProblem("\u200B\u200B\u200B")).not.toBeNull();
+    expect(displayNameProblem("Kofi Mensah")).toBeNull();
+  });
+  it("handles: reserved parts and 3 letters or digits", () => {
+    expect(handleProblem("kofi_admin")).toMatch(/reserved/);
+    expect(handleProblem("ssbtips")).toMatch(/reserved/);
+    expect(handleProblem("kofi_mod")).toMatch(/reserved/);
+    expect(handleProblem("___")).toMatch(/3 letters/);
+    expect(handleProblem("modric_fan")).toBeNull();
+  });
+  it("bio refuses contact details and the site name", () => {
+    expect(appProblems({ handle: "kofi", displayName: "Kofi", bio: "DM me on telegram", leagues: [] }, true).bio).toMatch(/contact/i);
+    expect(appProblems({ handle: "kofi", displayName: "Kofi", bio: "Official Success Secrets Bet tipster", leagues: [] }, true).bio).toBeTruthy();
+  });
+});
+
+describe("QA fixes: odds, rounding, edits, stamps", () => {
+  it("odds above 10.00 are refused", () => {
+    const f: TipForm = { match: "Arsenal vs Chelsea", league: "Premier League", kickoffLocal: isoToLocal(new Date(Date.now() + 3 * 3600e3).toISOString()), category: "Full Time", pick: "Home win", odds: "10.50", reasoning: "" };
+    expect(tipFormProblems(f).odds).toMatch(/10.00/);
+    expect(tipFormProblems({ ...f, odds: "10" }).odds).toBeUndefined();
+  });
+  it.each([[2.175, 2, 2.18], [1.005, 2, 1.01], [-2.175, 2, -2.18], [61.55, 1, 61.6]])("roundTo(%p, %p) = %p", (n, d, w) => expect(roundTo(n, d)).toBe(w));
+  it("formatUnits rounds half up without float noise", () => expect(formatUnits(2.175)).toBe("+2.18u"));
+  it("an edit sends only pick, odds and reasoning and checks only those", () => {
+    const f: TipForm = { match: "x", league: "", kickoffLocal: "", category: "Full Time", pick: "Draw", odds: "3,10", reasoning: " ok " };
+    expect(tipEditBody(f)).toEqual({ pick: "Draw", odds: 3.1, reasoning: "ok" });
+    expect(tipEditProblems(f)).toEqual({});
+    expect(tipEditProblems({ ...f, odds: "12" }).odds).toBeTruthy();
+    expect(tipEditProblems({ ...f, reasoning: "wa.me/123" }).reasoning).toMatch(/contact/i);
+  });
+  it("posted and edited stamps", () => {
+    expect(stampLabel("Posted", "2027-01-05T14:05:00Z", "UTC")).toBe("Posted 5 Jan, 14:05");
+    expect(stampLabel("Edited", null)).toBe("");
+  });
+  it("the tip form keeps match, league, kickoff and market fixed when editing", () => {
+    const src = read("app/components/tipsters/TipForm.vue");
+    expect(src).toContain("fixed once posted");
+    expect(src).toContain('emit("edit", tipEditBody(form))');
+  });
+});
+
+describe("QA fixes: sitemap, admin nav, posted times", () => {
+  it("lists active tipster profiles with their last change", () => {
+    const e = sitemapEntries({ upcoming: [], results: [], leagues: [], tipsters: [{ handle: "kofi_mensah", lastmod: "2027-01-05T10:00:00Z" }, { handle: "Bad Handle!", lastmod: "x" }], now: new Date("2027-01-06T00:00:00Z") });
+    expect(e).toContainEqual({ loc: "/tipsters/kofi_mensah", lastmod: "2027-01-05T10:00:00.000Z" });
+    expect(e.find((x) => x.loc === "/tipsters")?.lastmod).toBe("2027-01-05T10:00:00.000Z");
+    expect(e.some((x) => x.loc.includes("Bad"))).toBe(false);
+    expect(read("app/server/routes/sitemap.xml.ts")).toContain('"/tipsters/sitemap"');
+  });
+  it("admin nav matches whole path segments (/admin/tipsters does not light up Tips)", () => {
+    const src = read("app/layouts/admin.vue");
+    expect(src).toContain("path.startsWith(`${base}/`)");
+    const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
+    expect(under("/admin/tipsters", "/admin/tips")).toBe(false);
+    expect(under("/admin/tips/123", "/admin/tips")).toBe(true);
+  });
+  it("public profile, dashboard and settle queue show when a tip was posted", () => {
+    expect(read("app/pages/tipsters/[handle].vue")).toContain('stampLabel("Posted"');
+    expect(read("app/pages/tipster.vue")).toContain('stampLabel("Posted"');
+    expect(read("app/pages/admin/tips/pending.vue")).toContain("Posted {{ formatShortDateTime(t.createdAt) }}");
+    expect(read("app/pages/tipsters/[handle].vue")).toContain("Odds as entered by the tipster");
+    expect(read("app/components/admin/TipsterDrawer.vue")).toContain("Void: posted after kick-off / wrong fixture");
   });
 });
