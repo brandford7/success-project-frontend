@@ -93,6 +93,7 @@ function predict() {
         <TipsFixtureList v-if="todays.length" :tips="todays" :day-level="3" marketing :promos="false" @predict="predict" />
         <div v-else-if="up" class="space-y-2"><div v-for="i in 3" :key="i" class="skeleton h-16" /></div>
         <p v-else class="border-y border-line py-4 text-sm text-muted">Nothing else scheduled yet. Check the results while you wait.</p>
+        <a :href="TELEGRAM_URL" target="_blank" rel="noopener" class="mt-4 inline-flex min-h-tap items-center gap-2 text-sm font-semibold text-primary underline-offset-2 hover:underline"><UiTelegramIcon :size="20" />Get new tips on Telegram<UiIcon name="chevronRight" :size="16" /></a>
       </section>
 
       <section aria-labelledby="rank-h">

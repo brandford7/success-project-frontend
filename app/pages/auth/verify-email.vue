@@ -44,6 +44,7 @@ const nextSteps = [
   { icon: "ball", title: "Today's free tips", text: "Picks with odds and the reasoning behind them, posted before kick-off.", to: "/tips" },
   { icon: "bell", title: "Turn on tip alerts", text: "Get a notification when new tips go up, so you never miss a kick-off.", to: "/profile#notifications" },
   { icon: "target", title: "Predict and climb", text: "Call match results, earn points and see where you rank.", to: "/predictions" },
+  { icon: "telegram", title: "Join our Telegram channel", text: "New tips and results in your Telegram as soon as they are posted.", to: TELEGRAM_URL, external: true },
 ];
 </script>
 
@@ -76,9 +77,10 @@ const nextSteps = [
       <h2 class="mt-7 text-sm font-bold uppercase tracking-wider text-muted">What to do next</h2>
       <ol class="mt-2 divide-y divide-line border-y border-line">
         <li v-for="(s, i) in nextSteps" :key="s.to">
-          <NuxtLink :to="s.to" class="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-3.5 hover:bg-surface2 focus-visible:bg-surface2">
+          <NuxtLink :to="s.to" :external="s.external" :target="s.external ? '_blank' : undefined" :rel="s.external ? 'noopener' : undefined" class="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-3.5 hover:bg-surface2 focus-visible:bg-surface2">
             <span class="w-5 shrink-0 text-center font-display text-lg font-extrabold text-muted tabular-nums">{{ i + 1 }}</span>
-            <UiIcon :name="s.icon" :size="22" class="shrink-0 text-primary" />
+            <UiTelegramIcon v-if="s.icon === 'telegram'" :size="22" class="shrink-0 text-primary" />
+            <UiIcon v-else :name="s.icon" :size="22" class="shrink-0 text-primary" />
             <span class="min-w-0 flex-1">
               <span class="block font-semibold">{{ s.title }}</span>
               <span class="block text-sm text-muted">{{ s.text }}</span>

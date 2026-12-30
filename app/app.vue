@@ -12,7 +12,7 @@ useHead({
   titleTemplate: (t) => (t && !t.startsWith("Success Secrets") ? `${t} | Success Secrets Bet` : t || "Success Secrets Bet"),
   link: [{ rel: "canonical", href: () => `${config.public.siteUrl}${route.path}` }],
   // Organization on every page (logo and brand name in results; the alternate names cover the domain spelling)
-  script: [{ key: "ld-org", type: "application/ld+json", innerHTML: ldJson(organizationLd(String(config.public.siteUrl))) }],
+  script: [{ key: "ld-org", type: "application/ld+json", innerHTML: ldJson(organizationLd(String(config.public.siteUrl), SOCIAL_LINKS)) }],
 });
 useSeoMeta({
   ogSiteName: "Success Secrets Bet",
