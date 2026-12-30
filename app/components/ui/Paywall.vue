@@ -11,8 +11,7 @@ const from = computed(() => {
   const ps = plans.value ?? [];
   if (!ps.length) return null;
   const p = [...ps].sort((a, b) => a.priceMinor - b.priceMinor)[0];
-  const unit = (p.intervalCount ?? 1) > 1 ? `for ${plural(p.interval, p.intervalCount)}` : `a ${p.interval}`;
-  return `From ${formatMoney(p.priceMinor, p.currency)} ${unit}`;
+  return `From ${formatMoney(p.priceMinor, p.currency)} ${periodPhrase(p)}`;
 });
 </script>
 <template>

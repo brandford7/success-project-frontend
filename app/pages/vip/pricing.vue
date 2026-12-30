@@ -33,17 +33,18 @@ const cryptoOk = (p: Plan | null) => !!p && p.priceMinor >= (CRYPTO_MIN_MINOR[p.
 const cryptoFrom = computed(() => sorted.value.find((p) => cryptoOk(p))?.name ?? null);
 watch(selected, (p) => { if (gateway.value === "crypto" && !cryptoOk(p)) gateway.value = "paystack"; });
 
-// the three headline plans are chosen by DURATION (1 day, 1 month, 3 months), never by price order, so any other
-// plan the backend lists (longer plans, or a test plan) goes behind "Longer plans" instead of displacing them
-const months = (p: Plan) => (p.interval === "day" ? p.intervalCount / 30 : p.interval === "week" ? (p.intervalCount * 7) / 30 : p.interval === "year" ? p.intervalCount * 12 : p.intervalCount);
-const HEADLINE = [["day", 1], ["month", 1], ["month", 3]] as const;
-const shown = computed(() => HEADLINE.map(([i, n]) => (plans.value ?? []).filter((p) => p.interval === i && (p.intervalCount || 1) === n).sort((a, b) => a.priceMinor - b.priceMinor)[0]).filter(Boolean) as Plan[]);
-const longer = computed(() => (plans.value ?? []).filter((p) => !shown.value.includes(p)).sort((a, b) => months(a) - months(b) || a.priceMinor - b.priceMinor));
+// the headline plans are chosen by DURATION (1 day, 1 week, 1 month, 3 months), never by price order, so any other
+// plan the backend lists (longer plans, or a test plan) goes behind "Longer plans" instead of displacing them.
+// The weekly plan is stored as 7 days (see utils/planPeriod.ts).
+const HEADLINE = [["day", 1], ["week", 1], ["month", 1], ["month", 3]] as const;
+const shown = computed(() => HEADLINE.map(([u, n]) => (plans.value ?? []).filter((p) => { const per = planPeriod(p); return per.unit === u && per.count === n; }).sort((a, b) => a.priceMinor - b.priceMinor)[0]).filter(Boolean) as Plan[]);
+const longer = computed(() => (plans.value ?? []).filter((p) => !shown.value.includes(p)).sort((a, b) => periodMonths(a) - periodMonths(b) || a.priceMinor - b.priceMinor));
 const showLonger = ref(false);
 
 onMounted(() => {
   auth.hydrate();
-  selected.value = shown.value.find((p) => p.isPopular) ?? shown.value[1] ?? shown.value[0] ?? null;
+  const monthly = shown.value.find((p) => { const per = planPeriod(p); return per.unit === "month" && per.count === 1; });
+  selected.value = shown.value.find((p) => p.isPopular) ?? monthly ?? shown.value[0] ?? null;
 });
 
 const checkout = ref<{ url: string; reference: string; gateway: string } | null>(null);
@@ -105,7 +106,7 @@ async function pay() {
       <UiSkeleton v-if="pending && !plans" class="mt-8" :lines="4" height="3rem" />
       <UiEmptyState v-else-if="error" class="mt-8" title="Plans did not load" text="Try again in a moment." icon="alert"><UiButton @click="refresh()">Retry</UiButton></UiEmptyState>
       <template v-else>
-        <div class="mt-8 grid gap-4 md:grid-cols-3">
+        <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <BillingPlanCard v-for="p in shown" :key="p.id" :plan="p" :badge="p.isPopular ? 'Recommended' : null" :selected="selected?.id === p.id" @select="selected = $event" />
         </div>
         <div v-if="longer.length" class="mt-4">
