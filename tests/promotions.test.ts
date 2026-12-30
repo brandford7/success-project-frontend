@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   normalizePromotions, hiddenForViewer, adSlotVisible, listRowIndex, apiUrl, withTipId, isApiPath, logoBox,
-  createViewReporter, postViews, sniffImageType, logoProblem, parseCountries, partnerFormProblems, partnerBody,
+  createViewReporter, postViews, COUNTRIES, sniffImageType, logoProblem, parseCountries, partnerFormProblems, partnerBody,
   partnerStatus, statsRange, formatCtr, moveId, LIST_ROW_AFTER, isBeforeKickoff, listHasBetLine, type PartnerForm,
 } from "../app/utils/promotions";
 import { buildSsrHeaders, clientCountryFrom } from "../app/utils/ssr";
@@ -191,6 +191,7 @@ describe("admin partner form", () => {
   });
   it("countries from names or codes", () => {
     expect(parseCountries("gh, Nigeria; KE, gh, Narnia")).toEqual({ codes: ["GH", "NG", "KE"], unknown: ["Narnia"] });
+    expect(parseCountries("Ivory Coast, cote d'ivoire, UK, usa, DRC, Brazil, Japan")).toEqual({ codes: ["CI", "GB", "US", "CD", "BR", "JP"], unknown: [] });
   });
   it("status, stats window, CTR and reorder helpers", () => {
     const now = Date.parse("2027-01-10T12:00:00Z");
@@ -283,5 +284,15 @@ describe("promo markup rules", () => {
   });
   it("no placeholder copy", () => {
     for (const src of files) expect(src).not.toMatch(/your ad here|advertise here|placeholder/i);
+  });
+});
+
+describe("country list", () => {
+  it("covers every ISO country once, with a readable name", () => {
+    const codes = COUNTRIES.map((c) => c[0]);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(codes.length).toBeGreaterThanOrEqual(249);
+    for (const c of ["GH", "NG", "KE", "ZA", "EG", "IN", "PK", "BD", "BR", "JP", "XK"]) expect(codes).toContain(c);
+    for (const [c, n] of COUNTRIES) { expect(c).toMatch(/^[A-Z]{2}$/); expect(n).not.toMatch(/ - /); }
   });
 });
