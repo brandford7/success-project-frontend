@@ -36,8 +36,15 @@ const priceLine = computed(() => {
   const monthly = ps.find((p) => p.interval === "month" && (p.intervalCount ?? 1) === 1);
   return [daily && `${formatMoney(daily.priceMinor, daily.currency)} a day`, monthly && `${formatMoney(monthly.priceMinor, monthly.currency)} a month`].filter(Boolean).join(", ");
 });
+// The server render is anonymous (shared cache), so who is signed in is only known after mount. Until then the
+// visitor sees the sign-up actions; members then get actions that make sense for them.
+const auth = useAuthStore();
+const mounted = ref(false);
+onMounted(() => (mounted.value = true));
+const signedIn = computed(() => mounted.value && auth.isAuthenticated);
+const isVip = computed(() => signedIn.value && auth.hasActiveVip);
 function predict() {
-  navigateTo("/auth/register");
+  navigateTo(signedIn.value ? "/tips/today" : "/auth/register");
 }
 </script>
 
@@ -51,10 +58,20 @@ function predict() {
           <h1 class="max-w-2xl text-5xl sm:text-6xl">Football tips. Every result on record.</h1>
           <p class="hero-muted mt-4 max-w-md text-lg">Free daily picks, settled in public, wins and losses alike.</p>
           <div class="mt-7 flex flex-wrap gap-3">
-            <NuxtLink to="/auth/register" class="btn btn-lg hero-btn">Join free</NuxtLink>
-            <NuxtLink to="/tips" class="btn btn-lg hero-btn-outline">See today’s tips</NuxtLink>
+            <template v-if="isVip">
+              <NuxtLink to="/tips/vip" class="btn btn-lg hero-btn">Open VIP tips</NuxtLink>
+              <NuxtLink to="/tips/today" class="btn btn-lg hero-btn-outline">See today’s tips</NuxtLink>
+            </template>
+            <template v-else-if="signedIn">
+              <NuxtLink to="/tips/today" class="btn btn-lg hero-btn">See today’s tips</NuxtLink>
+              <NuxtLink to="/dashboard" class="btn btn-lg hero-btn-outline">Go to dashboard</NuxtLink>
+            </template>
+            <template v-else>
+              <NuxtLink to="/auth/register" class="btn btn-lg hero-btn">Join free</NuxtLink>
+              <NuxtLink to="/tips" class="btn btn-lg hero-btn-outline">See today’s tips</NuxtLink>
+            </template>
           </div>
-          <p class="hero-muted mt-4 flex items-center gap-2 text-sm"><span class="badge-18">18+</span>Free to join, no card needed</p>
+          <p v-if="!signedIn" class="hero-muted mt-4 flex items-center gap-2 text-sm"><span class="badge-18">18+</span>Free to join, no card needed</p>
         </div>
         <div data-slot="next-tip">
           <span class="hero-muted mb-2 block text-sm font-semibold">Next free tip</span>
@@ -106,7 +123,7 @@ function predict() {
             <span class="tabular-nums text-muted">{{ r.points.toLocaleString("en-GB") }} XP</span>
           </li>
         </ol>
-        <div class="mt-4 flex flex-wrap gap-2"><UiButton to="/auth/register">Join free</UiButton><UiButton to="/leaderboard" variant="ghost">Full leaderboard</UiButton></div>
+        <div class="mt-4 flex flex-wrap gap-2"><UiButton v-if="signedIn" to="/predictions">My predictions</UiButton><UiButton v-else to="/auth/register">Join free</UiButton><UiButton to="/leaderboard" variant="ghost">Full leaderboard</UiButton></div>
       </section>
     </div>
 
@@ -115,9 +132,11 @@ function predict() {
       <div class="container-page flex flex-col items-start gap-4 py-8 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 id="vip-h" class="flex items-center gap-2 text-4xl sm:text-5xl"><UiIcon name="crown" :size="24" class="text-gold" />VIP: every premium pick, with the reasoning</h2>
-          <p v-if="priceLine" class="mt-1 text-muted">From {{ priceLine }}. Cancel any time.</p>
+          <p v-if="isVip" class="mt-1 text-muted">Your VIP is active.</p>
+          <p v-else-if="priceLine" class="mt-1 text-muted">From {{ priceLine }}. Cancel any time.</p>
         </div>
-        <UiButton variant="gold" size="lg" class="shrink-0 whitespace-nowrap" to="/vip/pricing">See VIP plans</UiButton>
+        <UiButton v-if="isVip" variant="gold" size="lg" class="shrink-0 whitespace-nowrap" to="/tips/vip">Open VIP tips</UiButton>
+        <UiButton v-else variant="gold" size="lg" class="shrink-0 whitespace-nowrap" to="/vip/pricing">See VIP plans</UiButton>
       </div>
     </section>
 
