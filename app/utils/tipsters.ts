@@ -1,6 +1,6 @@
-import type { FormLetter, TipEditEntry, TipsterStats, TipsterTipInput } from "~/types/tipsters";
+import type { FormLetter, SettleFlag, TipEditEntry, TipsterStats, TipsterTipInput } from "~/types/tipsters";
 import { bannedMessage, bannedPhrase, brandProblem, contactProblem, displayNameStaffProblem, handleReserved, lengthProblem, normalizeText, TEXT_HARD_MAX, visibleAlnum, zalgoProblem } from "./tipster-text";
-import { formatDay, formatKickoffTime, zoneLabel } from "./format";
+import { formatDay, formatKickoffTime, formatShortDateTime, zoneLabel } from "./format";
 
 /**
  * Tipster marketplace rules on the client, mirroring the API (backend src/tipsters/tipster-rules.ts and
@@ -197,10 +197,31 @@ const shortValue = (v: unknown) => {
   return s.length > 80 ? `${s.slice(0, 79)}\u2026` : s;
 };
 /** One edit-log line: "Odds changed by admin: 2.50 to 1.85". */
+/** The admin's email comes only in the admin drawer data; public pages say "admin". */
 export function editLine(e: TipEditEntry): { label: string; from: string; to: string } {
-  if (e.field === "reasoningHidden") return { label: "Reasoning hidden by admin", from: "", to: "" };
-  const who = e.by === "admin" ? "by admin" : "by the tipster";
+  const admin = `by ${e.adminName || "admin"}`;
+  if (e.field === "reasoningHidden") return { label: `Reasoning hidden ${admin}`, from: "", to: "" };
+  if (e.field === "strike") return { label: `Voided with a strike ${admin}`, from: "", to: "" };
+  const who = e.by === "admin" ? admin : "by the tipster";
   return { label: `${FIELD_LABEL[e.field] ?? e.field} changed ${who}`, from: shortValue(e.from), to: shortValue(e.to) };
+}
+
+/** "3 tips at the same kickoff: check for hedging" (settle page and admin drawer). */
+export function sameKickoffLine(count: number): string {
+  return `${count} tips at the same kickoff: check for hedging`;
+}
+
+const FLAG_TEXT: Record<Exclude<SettleFlag["kind"], "same-kickoff">, string> = {
+  "kickoff-differs": "has this match with a different kickoff",
+  "posted-near-kickoff": "has a kickoff within 2 hours of the posting time",
+};
+const FLAG_SOURCE: Record<SettleFlag["source"], string> = { house: "A house tip", tipster: "Another tipster", own: "This tipster's other tip" };
+
+/** One settle-page warning line. Times in GMT, like the rest of the settle page. */
+export function settleFlagLine(f: SettleFlag): string {
+  const at = `${formatShortDateTime(f.kickoffTime)} GMT`;
+  if (f.kind === "same-kickoff") return `${sameKickoffLine(f.count ?? 2)} (${at})`;
+  return `${FLAG_SOURCE[f.source]} ${FLAG_TEXT[f.kind]}: ${at}`;
 }
 
 export function tipBody(f: TipForm): TipsterTipInput {

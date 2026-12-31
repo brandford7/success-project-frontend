@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { toast } from "@hoppscotch/vue-sonner";
 import type { AdminTipsterDetail, OwnTipsterProfile, OwnTipsterTip } from "~/types/tipsters";
-import { REASON_MAX, STRIKE_NOTE, TIPSTER_STATUS_LABEL, asFixtureTip, formatUnits, formatPct, recordLine, stampLabel, unitsTone } from "~/utils/tipsters";
-import { formatDate } from "~/utils/format";
+import { REASON_MAX, STRIKE_NOTE, TIPSTER_STATUS_LABEL, asFixtureTip, formatUnits, formatPct, recordLine, sameKickoffLine, stampLabel, unitsTone } from "~/utils/tipsters";
+import { formatDate, formatShortDateTime } from "~/utils/format";
 // Right-hand drawer (full-screen sheet on phones) to review one tipster: application, contact, record and recent
 // tips, then approve / reject / suspend / reinstate. Reject and suspend need a reason, which the tipster sees.
 // Also: waiting profile changes (display name, bio, leagues: approve / reject together, re-checked on approval), the
@@ -132,6 +132,12 @@ const fieldId = useId();
                 <dt class="text-muted">Strikes</dt>
                 <dd>{{ p.strikes }}<template v-if="p.lastStrikeAt"><span class="text-xs text-muted">, last {{ formatDate(p.lastStrikeAt) }}<template v-if="p.lastStrikeReason">: {{ p.lastStrikeReason }}</template></span></template></dd>
               </dl>
+              <ul v-if="detail.sameKickoff?.length" class="mt-2 space-y-1" :aria-label="`Same-kickoff warnings for ${p.displayName}`">
+                <li v-for="g in detail.sameKickoff" :key="g.kickoffTime" class="flex items-start gap-2">
+                  <UiIcon name="alert" :size="16" class="mt-0.5 shrink-0 text-warning" />
+                  <span><span class="font-semibold text-warning">{{ sameKickoffLine(g.count) }}</span> <span class="text-xs text-muted">{{ formatShortDateTime(g.kickoffTime) }} GMT: {{ g.matches.join(" · ") }}</span></span>
+                </li>
+              </ul>
               <p v-if="p.considerSuspending" class="mt-2 flex items-start gap-2 font-semibold text-lost" role="status"><UiIcon name="alert" :size="16" class="mt-0.5 shrink-0" />{{ p.strikes }} strikes for tips posted after kick-off or for wrong fixtures. Consider suspending this tipster.</p>
               <NuxtLink v-if="p.status === 'active'" :to="`/tipsters/${p.handle}`" target="_blank" class="mt-2 inline-flex min-h-tap items-center gap-1 font-semibold text-primary underline-offset-2 hover:underline">Public profile<UiIcon name="externalLink" :size="14" /></NuxtLink>
             </section>
@@ -194,7 +200,7 @@ const fieldId = useId();
               <h3 id="ts-edits-h" class="label">Profile changes</h3>
               <ul class="divide-y divide-line rounded-card border border-line">
                 <li v-for="(e, i) in detail.profileEdits" :key="i" class="px-3 py-2">
-                  <p class="text-xs text-muted">{{ formatDate(e.editedAt) }} · {{ FIELD_LABEL[e.field] ?? e.field }} {{ ACTION_LABEL[e.action] ?? e.action }}</p>
+                  <p class="text-xs text-muted">{{ formatDate(e.editedAt) }} · {{ FIELD_LABEL[e.field] ?? e.field }} {{ ACTION_LABEL[e.action] ?? e.action }}<template v-if="e.adminName"> by {{ e.adminName }}</template></p>
                   <p class="whitespace-pre-line break-words"><span class="text-muted line-through">{{ e.oldValue || "(empty)" }}</span> → {{ e.newValue || "(empty)" }}</p>
                 </li>
               </ul>

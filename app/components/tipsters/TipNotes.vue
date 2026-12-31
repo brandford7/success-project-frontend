@@ -21,7 +21,7 @@ const stamps = computed(() => [stampLabel("Posted", t.value.postedAt, props.tz),
       <ol class="mt-1 space-y-1 border-l border-line pl-3">
         <li v-for="(e, i) in edits" :key="i">
           <span class="font-semibold">{{ e.label }}</span>, {{ stampLabel("Edited", e.at, tz).replace(/^Edited /, "") }}<template v-if="e.field === 'reasoning' && t.reasoningHidden">: the text is hidden</template><template v-else-if="e.from || e.to">:
-          <span class="text-muted">from</span> <q class="break-words">{{ e.from }}</q> <span class="text-muted">to</span> <q class="break-words">{{ e.to }}</q></template>
+          <span class="text-muted">from</span> <q class="break-words">{{ e.from }}</q> <span class="text-muted">to</span> <q class="break-words">{{ e.to }}</q></template><template v-if="e.reason">. <span class="text-muted">Reason:</span> <span class="break-words">{{ e.reason }}</span></template>
         </li>
       </ol>
     </details>

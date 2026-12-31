@@ -60,6 +60,9 @@ export interface TipEditEntry {
   from: unknown;
   to: unknown;
   at: string;
+  /** admin drawer only: the admin's email and the reason */
+  adminName?: string | null;
+  reason?: string | null;
 }
 
 export interface OwnTipsterTip extends TipsterTip {
@@ -180,6 +183,8 @@ export interface AdminTipsterDetail {
   stats: TipsterStats;
   recentTips: OwnTipsterTip[];
   profileEdits: ProfileEdit[];
+  /** two or more live tips at the identical kickoff */
+  sameKickoff: { kickoffTime: string; count: number; matches: string[] }[];
 }
 
 export interface ProfileEdit {
@@ -188,6 +193,8 @@ export interface ProfileEdit {
   oldValue: string | null;
   newValue: string | null;
   editedAt: string;
+  /** admin drawer only: who decided */
+  adminName?: string | null;
 }
 
 export interface TipsterTipEditInput {
@@ -199,7 +206,15 @@ export interface SettleCheck {
   postedAt: string;
   tipsterKickoff: string;
   flagged: boolean;
-  flags: { kind: "kickoff-differs" | "posted-near-kickoff"; source: "house" | "tipster"; kickoffTime: string }[];
+  flags: SettleFlag[];
+}
+
+export interface SettleFlag {
+  kind: "kickoff-differs" | "posted-near-kickoff" | "same-kickoff";
+  source: "house" | "tipster" | "own";
+  kickoffTime: string;
+  /** same-kickoff only: how many live tips share the kickoff */
+  count?: number;
 }
 
 export interface OddsCorrection {

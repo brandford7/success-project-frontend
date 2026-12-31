@@ -2,7 +2,7 @@
 import { toast } from "@hoppscotch/vue-sonner";
 import type { Tip } from "~/types/tip";
 import type { SettleCheck } from "~/types/tipsters";
-import { ODDS_MAX, ODDS_MIN, REASON_MAX } from "~/utils/tipsters";
+import { ODDS_MAX, ODDS_MIN, REASON_MAX, settleFlagLine } from "~/utils/tipsters";
 import { suggestResult, type SettleResult } from "~/utils/settle";
 import { splitTeams } from "~/utils/tipDrafts";
 import { teamCodes } from "~/utils/adminTips";
@@ -50,8 +50,7 @@ async function load() {
   } catch { failed.value = true; } finally { loading.value = false; }
 }
 const isTipster = (t: Tip) => !!t.tipster;
-const FLAG_TEXT = { "kickoff-differs": "has this match with a different kickoff", "posted-near-kickoff": "has a kickoff within 2 hours of the posting time" } as const;
-const flagLine = (f: SettleCheck["flags"][number]) => `${f.source === "house" ? "A house tip" : "Another tipster"} ${FLAG_TEXT[f.kind]}: ${formatShortDateTime(f.kickoffTime)} GMT`;
+const flagLine = settleFlagLine;
 
 /* tipster tip posted after the match started: void with a strike (through the strike endpoint) */
 async function voidWithStrike(t: Tip) {
