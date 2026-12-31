@@ -32,6 +32,8 @@ const popular = computed(() => [
     <div class="container-page grid gap-8 py-8 text-sm md:grid-cols-[1.2fr_1fr_1.3fr]">
       <div>
         <p class="flex items-center gap-2 font-display text-base font-extrabold"><UiBrandMark :size="32" />Success Secrets Bet <span class="badge-18 text-muted">18+</span></p>
+        <a :href="TELEGRAM_URL" target="_blank" rel="noopener" class="mt-4 inline-flex min-h-tap items-center gap-2 font-semibold text-primary underline-offset-2 hover:underline"><UiTelegramIcon :size="20" />Join us on Telegram</a>
+        <p class="text-muted">New tips and results as soon as they are posted.</p>
       </div>
       <nav aria-label="Footer">
         <ul class="grid grid-cols-2 gap-x-4">

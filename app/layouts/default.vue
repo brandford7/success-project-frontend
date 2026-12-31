@@ -33,6 +33,7 @@ const links = computed(() => [
   { to: "/leaderboard", label: "Leaderboard" },
   { to: "/tipsters", label: "Tipsters", cls: "hidden lg:flex" },
   { to: "/vip/pricing", label: "VIP" },
+  { to: "/bookmakers", label: "Bookmakers", cls: "hidden lg:flex" },
   ...(signedIn.value ? [{ to: "/dashboard", label: "Dashboard" }] : []),
   ...(mounted.value && auth.isAdmin ? [{ to: "/admin", label: "Admin" }] : []),
 ]);
@@ -131,6 +132,7 @@ async function logout() {
           <li><NuxtLink to="/tipsters" class="btn btn-ghost w-full justify-start">Tipsters</NuxtLink></li>
           <li><NuxtLink to="/vip/pricing" class="btn btn-ghost w-full justify-start">VIP plans</NuxtLink></li>
           <li><NuxtLink to="/bookmakers" class="btn btn-ghost w-full justify-start">Bookmakers</NuxtLink></li>
+          <li><a :href="TELEGRAM_URL" target="_blank" rel="noopener" class="btn btn-ghost w-full justify-start"><UiTelegramIcon :size="18" />Telegram channel</a></li>
           <li v-if="signedIn"><NuxtLink to="/profile" class="btn btn-ghost w-full justify-start">Profile and billing</NuxtLink></li>
           <li v-if="signedIn"><NuxtLink to="/achievements" class="btn btn-ghost w-full justify-start">Achievements</NuxtLink></li>
           <li v-if="isTipster"><NuxtLink to="/tipster" class="btn btn-ghost w-full justify-start">Tipster dashboard</NuxtLink></li>

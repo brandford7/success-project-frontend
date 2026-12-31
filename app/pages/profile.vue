@@ -52,6 +52,66 @@ async function logoutAll() {
   try { await api.auth.logoutAll(); toast.success("Signed out everywhere"); auth.forceLogout(true); } catch (e) { toast.error(apiMessage(e, "Failed")); }
 }
 
+// contact details: add or change the email (held as pending until its link is opened), add a contact phone
+const editing = ref<null | "email" | "phone">(null);
+const contactBusy = ref(false);
+const contactError = ref("");
+const cancellingEmail = ref(false);
+const removingPhone = ref(false);
+const emailForm = reactive({ email: "", password: "" });
+const emailV = useYupForm(yup.object({ email: yup.string().trim().required("Enter an email address").email("Enter a valid email"), password: yup.string().required("Enter your current password") }), emailForm);
+const phoneForm = reactive({ number: "", dial: "+233", password: "" });
+const phoneE164 = computed(() => buildE164(phoneForm.dial, phoneForm.number));
+const phoneV = useYupForm(
+  yup.object({
+    number: yup.string().trim().required("Enter a phone number").test("e164", "Check the number and the country code, e.g. +91 98765 43210 or +254 712 345 678", () => !!phoneE164.value),
+    password: yup.string().required("Enter your current password"),
+  }),
+  phoneForm,
+);
+// phone sign-ups have no email yet: password reset and receipts go by email
+const needsEmail = computed(() => !!auth.user && !auth.user.email && !auth.user.pendingEmail);
+const showContactPhone = computed(() => !!auth.user && (!auth.user.phoneNumber || !!auth.user.contactPhone));
+
+function openEdit(which: "email" | "phone") {
+  contactError.value = "";
+  emailV.clear(); phoneV.clear();
+  emailForm.email = ""; emailForm.password = "";
+  phoneForm.number = which === "phone" ? auth.user?.contactPhone || "" : ""; phoneForm.password = "";
+  editing.value = which;
+}
+function closeEdit() { editing.value = null; contactError.value = ""; }
+async function saveEmail() {
+  contactError.value = "";
+  if (!(await emailV.validate())) return;
+  contactBusy.value = true;
+  try {
+    await api.auth.requestEmailChange(emailForm.email.trim(), emailForm.password);
+    await auth.fetchUser();
+    editing.value = null;
+    toast.success("Link sent. Open it from your inbox to confirm the address.");
+  } catch (e) { contactError.value = apiMessage(e, "Could not save the email"); } finally { contactBusy.value = false; }
+}
+async function cancelEmail() {
+  cancellingEmail.value = true;
+  try { await api.auth.cancelPendingEmail(); await auth.fetchUser(); toast.success("Email change cancelled"); } catch (e) { toast.error(apiMessage(e, "Could not cancel the change")); } finally { cancellingEmail.value = false; }
+}
+async function savePhone() {
+  contactError.value = "";
+  if (!(await phoneV.validate())) return;
+  contactBusy.value = true;
+  try {
+    await api.auth.setContactPhone(phoneE164.value!, phoneForm.password);
+    await auth.fetchUser();
+    editing.value = null;
+    toast.success("Phone number saved");
+  } catch (e) { contactError.value = apiMessage(e, "Could not save the phone number"); } finally { contactBusy.value = false; }
+}
+async function removePhone() {
+  removingPhone.value = true;
+  try { await api.auth.removeContactPhone(); await auth.fetchUser(); toast.success("Phone number removed"); } catch (e) { toast.error(apiMessage(e, "Could not remove the phone number")); } finally { removingPhone.value = false; }
+}
+
 // change password
 const pw = reactive({ current: "", next: "", confirm: "" });
 const { errors, validate } = useYupForm(
@@ -94,16 +154,80 @@ const live = computed(() => sub.value && ["active", "past_due"].includes(sub.val
 
     <section id="account" class="scroll-mt-28" aria-labelledby="acct-h">
       <h2 id="acct-h" class="text-xl font-extrabold">Account</h2>
-      <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-        <div><dt class="text-muted">Email</dt><dd class="font-semibold">{{ auth.user?.email || "–" }}</dd></div>
-        <div><dt class="text-muted">Phone</dt><dd class="font-semibold">{{ auth.user?.phoneNumber || "–" }}</dd></div>
-        <div><dt class="text-muted">Member since</dt><dd class="font-semibold">{{ auth.user ? formatDate(auth.user.createdAt) : "–" }}</dd></div>
-        <div><dt class="text-muted">Plan</dt><dd class="font-semibold">{{ planLabel }}</dd></div>
-      </dl>
-      <div v-if="auth.user?.email" class="mt-4 flex flex-wrap items-center gap-3">
-        <span v-if="auth.user.emailVerified" class="pill bg-won-soft text-won"><UiIcon name="check" :size="12" />Email verified</span>
-        <template v-else><UiStatusPill kind="membership" status="unverified" /><UiButton size="sm" variant="secondary" :loading="resending" @click="resend">Resend verification email</UiButton></template>
-      </div>
+      <p v-if="needsEmail" class="mt-2 flex items-start gap-2 text-sm text-muted"><UiIcon name="info" :size="16" class="mt-0.5 shrink-0" />Add an email so you can reset your password and get receipts.</p>
+      <ul class="mt-2 divide-y divide-line text-sm">
+        <li class="py-3">
+          <div class="flex flex-wrap items-start gap-x-3 gap-y-1 sm:flex-nowrap">
+            <UiIcon name="mail" class="mt-0.5 shrink-0 text-muted" />
+            <div class="min-w-0 flex-1">
+              <p class="text-xs text-muted">Email</p>
+              <p v-if="auth.user?.email" class="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
+                <span class="[overflow-wrap:anywhere]">{{ auth.user.email }}</span>
+                <span v-if="auth.user.emailVerified" class="pill bg-won-soft text-won"><UiIcon name="check" :size="12" />Verified</span>
+                <UiStatusPill v-else kind="membership" status="unverified" />
+              </p>
+              <p v-else class="text-muted">No email added</p>
+              <template v-if="auth.user?.pendingEmail">
+                <p class="mt-1 text-muted">Check your inbox at <span class="font-semibold text-fg [overflow-wrap:anywhere]">{{ auth.user.pendingEmail }}</span> and open the link to confirm it.<template v-if="auth.user.email"> Until then, keep signing in with your current email.</template></p>
+                <div class="mt-1 flex flex-wrap gap-1">
+                  <UiButton size="sm" variant="ghost" :loading="resending" @click="resend"><UiIcon name="refresh" :size="16" />Resend</UiButton>
+                  <UiButton size="sm" variant="ghost" :loading="cancellingEmail" @click="cancelEmail"><UiIcon name="x" :size="16" />Cancel</UiButton>
+                </div>
+              </template>
+              <UiButton v-else-if="auth.user?.email && !auth.user.emailVerified" class="mt-1" size="sm" variant="ghost" :loading="resending" @click="resend"><UiIcon name="refresh" :size="16" />Resend verification email</UiButton>
+            </div>
+            <div v-if="auth.user && !auth.user.pendingEmail && editing !== 'email'" class="-mt-1 ml-6 flex w-full sm:ml-0 sm:w-auto sm:shrink-0"><button type="button" class="btn btn-ghost btn-sm" @click="openEdit('email')"><UiIcon :name="auth.user.email ? 'edit' : 'plus'" :size="16" />{{ auth.user.email ? "Change email" : "Add email" }}</button></div>
+          </div>
+          <form v-if="editing === 'email'" class="mt-3 max-w-sm space-y-4 sm:ml-8" novalidate @submit.prevent="saveEmail">
+            <div v-if="contactError" role="alert" class="rounded-lg bg-lost-soft p-3 text-sm text-lost">{{ contactError }}</div>
+            <UiFormField v-model="emailForm.email" :label="auth.user?.email ? 'New email' : 'Email'" type="email" autocomplete="email" inputmode="email" :error="emailV.errors.email" :hint="auth.user?.email ? 'We will email a link to this address. Your current email keeps working until you open it.' : 'We will email a link to this address. Open it to finish adding the email.'" required />
+            <UiPasswordField v-model="emailForm.password" label="Current password" autocomplete="current-password" :error="emailV.errors.password" required />
+            <div class="flex flex-wrap gap-2"><UiButton type="submit" size="sm" :loading="contactBusy">Send link</UiButton><UiButton size="sm" variant="secondary" @click="closeEdit">Cancel</UiButton></div>
+          </form>
+        </li>
+
+        <li v-if="auth.user?.phoneNumber" class="flex items-start gap-3 py-3">
+          <UiIcon name="smartphone" class="mt-0.5 shrink-0 text-muted" />
+          <div class="min-w-0 flex-1">
+            <p class="text-xs text-muted">Phone</p>
+            <p class="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold"><span class="tabular-nums">{{ auth.user.phoneNumber }}</span><span class="pill bg-void-soft text-void"><UiIcon name="lock" :size="12" />Sign-in phone</span></p>
+          </div>
+        </li>
+
+        <li v-if="showContactPhone" class="py-3">
+          <div class="flex flex-wrap items-start gap-x-3 gap-y-1 sm:flex-nowrap">
+            <UiIcon name="smartphone" class="mt-0.5 shrink-0 text-muted" />
+            <div class="min-w-0 flex-1">
+              <p class="text-xs text-muted">{{ auth.user?.phoneNumber ? "Contact phone" : "Phone" }}</p>
+              <p v-if="auth.user?.contactPhone" class="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold"><span class="tabular-nums">{{ auth.user.contactPhone }}</span><span class="pill bg-warning-soft text-warning"><UiIcon name="info" :size="12" />Not verified</span></p>
+              <p v-else class="text-muted">No phone added</p>
+              <p class="mt-1 text-xs text-muted">Used to contact you about your account. Not used to sign in yet.</p>
+            </div>
+            <div v-if="editing !== 'phone'" class="-mt-1 ml-6 flex w-full flex-wrap gap-1 sm:ml-0 sm:w-auto sm:shrink-0 sm:justify-end">
+              <template v-if="auth.user?.contactPhone">
+                <button type="button" class="btn btn-ghost btn-sm" @click="openEdit('phone')"><UiIcon name="edit" :size="16" />Edit</button>
+                <UiButton size="sm" variant="ghost" class="text-lost" :loading="removingPhone" @click="removePhone"><UiIcon name="trash" :size="16" />Remove</UiButton>
+              </template>
+              <button v-else type="button" class="btn btn-ghost btn-sm" @click="openEdit('phone')"><UiIcon name="plus" :size="16" />Add phone</button>
+            </div>
+          </div>
+          <form v-if="editing === 'phone'" class="mt-3 max-w-sm space-y-4 sm:ml-8" novalidate @submit.prevent="savePhone">
+            <div v-if="contactError" role="alert" class="rounded-lg bg-lost-soft p-3 text-sm text-lost">{{ contactError }}</div>
+            <UiPhoneInput v-model="phoneForm.number" v-model:dial="phoneForm.dial" required :error="phoneV.errors.number" />
+            <UiPasswordField v-model="phoneForm.password" label="Current password" autocomplete="current-password" :error="phoneV.errors.password" required />
+            <div class="flex flex-wrap gap-2"><UiButton type="submit" size="sm" :loading="contactBusy">Save phone</UiButton><UiButton size="sm" variant="secondary" @click="closeEdit">Cancel</UiButton></div>
+          </form>
+        </li>
+
+        <li class="flex items-start gap-3 py-3">
+          <UiIcon name="calendar" class="mt-0.5 shrink-0 text-muted" />
+          <div class="min-w-0 flex-1"><p class="text-xs text-muted">Member since</p><p class="font-semibold">{{ auth.user ? formatDate(auth.user.createdAt) : "–" }}</p></div>
+        </li>
+        <li class="flex items-start gap-3 py-3">
+          <UiIcon name="card" class="mt-0.5 shrink-0 text-muted" />
+          <div class="min-w-0 flex-1"><p class="text-xs text-muted">Plan</p><p class="font-semibold">{{ planLabel }}</p></div>
+        </li>
+      </ul>
     </section>
 
     <section id="membership" class="scroll-mt-28" :class="live ? 'vip-scope rounded-card border p-4 sm:p-5' : 'border-t border-line pt-8'" aria-labelledby="sub-h">

@@ -6,6 +6,12 @@ export interface User {
   isVip: boolean;
   vipExpiresAt: string | null;
   emailVerified: boolean;
+  /** backend: email added or changed from the profile, waiting for its link; not usable to sign in yet */
+  pendingEmail?: string | null;
+  /** backend: phone added from the profile (E.164); contact only, never used to sign in */
+  contactPhone?: string | null;
+  /** backend: always false until WhatsApp code checks exist */
+  contactPhoneVerified?: boolean;
   createdAt: string;
   /** backend: VIP access right now (active, or past_due inside grace) */
   hasVipAccess?: boolean;

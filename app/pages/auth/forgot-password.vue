@@ -36,6 +36,7 @@ async function submit() {
       <UiFormField v-model="form.email" label="Email" type="email" autocomplete="email" inputmode="email" :error="errors.email" required />
       <UiButton type="submit" block size="lg" :loading="loading">Send reset link</UiButton>
     </form>
+    <p class="mt-4 flex items-start gap-2 text-sm text-muted"><UiIcon name="info" :size="16" class="mt-0.5 shrink-0" /><span>Signed up with a phone number? Reset links go by email. Add an email so you can reset your password and get receipts: once you are signed in, go to <NuxtLink to="/profile#account" class="font-semibold text-primary hover:underline">your profile</NuxtLink>.</span></p>
     <p class="mt-5 text-center text-sm"><NuxtLink to="/auth/login" class="font-semibold text-primary hover:underline">Back to sign in</NuxtLink></p>
   </div>
 </template>
