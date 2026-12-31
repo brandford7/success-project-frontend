@@ -9,10 +9,8 @@ useSeoMeta({ title: "Create account", description: "Create a free Success Secret
 const auth = useAuthStore();
 const mode = ref<"email" | "phone">("email");
 const form = reactive({ email: "", phoneNumber: "", dial: "+233", password: "", confirm: "", age: false });
-// any country: pick the code (pre-selected from this device's time zone after mount) or type a full +<code> number
-onMounted(() => { form.dial = dialForTimeZone(browserTimeZone(), form.dial); });
+// any country: pick the code (UiPhoneInput pre-selects it from this device's time zone) or type a full +<code> number
 const phoneE164 = computed(() => buildE164(form.dial, form.phoneNumber));
-const typedFull = computed(() => /^\s*(\+|00)/.test(form.phoneNumber));
 
 const schema = computed(() =>
   yup.object({
@@ -59,18 +57,7 @@ async function submit() {
     <form class="mt-4 space-y-4" novalidate @submit.prevent="submit">
       <div v-if="formError" role="alert" class="rounded-lg bg-lost-soft p-3 text-sm text-lost">{{ formError }}</div>
       <UiFormField v-if="mode === 'email'" v-model="form.email" label="Email" type="email" autocomplete="email" inputmode="email" :error="errors.email" required />
-      <div v-else>
-        <label for="phone" class="label">Phone number<span class="text-lost" aria-hidden="true"> *</span></label>
-        <div class="flex items-stretch overflow-hidden rounded-lg border border-line-strong bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/40" :class="errors.phoneNumber ? 'border-lost' : ''">
-          <label for="phone-cc" class="sr-only">Country code</label>
-          <select id="phone-cc" v-model="form.dial" class="min-h-tap max-w-[7.5rem] border-r border-line bg-surface2 pl-2 pr-1 font-semibold tabular-nums text-fg focus:outline-none disabled:text-muted" autocomplete="tel-country-code" :disabled="typedFull" :title="typedFull ? 'Using the country code you typed' : undefined">
-            <option v-for="c in DIAL_CODES" :key="c.iso" :value="c.dial">{{ c.dial }} {{ c.name }}</option>
-          </select>
-          <input id="phone" v-model="form.phoneNumber" type="tel" inputmode="tel" autocomplete="tel-national" class="min-h-tap w-full min-w-0 bg-transparent px-3 text-base text-fg focus:outline-none" :aria-invalid="errors.phoneNumber ? 'true' : undefined" :aria-describedby="errors.phoneNumber ? 'phone-hint phone-err' : 'phone-hint'" required />
-        </div>
-        <p id="phone-hint" class="mt-1 text-xs text-muted">Choose your country code, then your number. You can also type the full number with its code, such as +91 98765 43210.</p>
-        <p v-if="errors.phoneNumber" id="phone-err" class="error-message" role="alert">{{ errors.phoneNumber }}</p>
-      </div>
+      <UiPhoneInput v-else v-model="form.phoneNumber" v-model:dial="form.dial" required :error="errors.phoneNumber" />
       <UiPasswordField v-model="form.password" required label="Password" autocomplete="new-password" strength hint="8-72 characters with upper and lower case plus a number or symbol." :error="errors.password" />
       <UiPasswordField v-model="form.confirm" required label="Confirm password" autocomplete="new-password" :error="errors.confirm" />
       <div>

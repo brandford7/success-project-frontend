@@ -34,6 +34,12 @@ export function useApiServices() {
       logoutAll: () => $api.post<{ message: string }>("/auth/logout-all"),
       changePassword: (currentPassword: string, newPassword: string) => $api.post<{ message: string }>("/auth/change-password", { currentPassword, newPassword }),
       me: () => $api.get<User>("/users/me").then((r) => r.data),
+      /** add an email or start changing it: held as pendingEmail until its emailed link is clicked */
+      requestEmailChange: (email: string, currentPassword: string) => $api.post<User>("/auth/me/email", { email, currentPassword }).then((r) => r.data),
+      cancelPendingEmail: () => $api.delete<User>("/auth/me/pending-email").then((r) => r.data),
+      /** contact phone in E.164: saved as not verified, never a sign-in identifier */
+      setContactPhone: (phoneNumber: string, currentPassword: string) => $api.put<User>("/auth/me/phone", { phoneNumber, currentPassword }).then((r) => r.data),
+      removeContactPhone: () => $api.delete<User>("/auth/me/phone").then((r) => r.data),
     },
     billing: {
       plans: () => $api.get<Plan[]>("/subscriptions/plans").then((r) => r.data),
