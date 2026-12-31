@@ -17,7 +17,7 @@ const localIn = (min: number) => isoToLocal(new Date(NOW + min * 60_000).toISOSt
 const form = (o: Partial<TipForm> = {}): TipForm => ({ match: "Arsenal vs Chelsea", league: "Premier League", kickoffLocal: localIn(120), category: "Full Time", pick: "Home win", odds: "1.85", reasoning: "", ...o });
 
 describe("banned wording (same list as the API)", () => {
-  it.each(["Sure win", "sure-odds", "GUARANTEED", "I guarantee", "100% banker", "100 percent", "fixed match", "fixed matches", "no loss", "risk free", "risk-free", "sure_win"])("refuses %p", (t) => {
+  it.each(["Sure win", "sure-odds", "GUARANTEED", "I guarantee", "100% banker", "100 percent", "fixed match", "fixed matches", "no loss bet", "risk free", "risk-free", "sure_win"])("refuses %p", (t) => {
     expect(bannedPhrase(t)).not.toBeNull();
   });
   it.each(["Arsenal to win", "100 goals this season", "Guarantor Park"])("allows %p", (t) => expect(bannedPhrase(t)).toBeNull());
@@ -216,11 +216,10 @@ describe("QA fixes: odds, rounding, edits, stamps", () => {
   });
   it.each([[2.175, 2, 2.18], [1.005, 2, 1.01], [-2.175, 2, -2.18], [61.55, 1, 61.6]])("roundTo(%p, %p) = %p", (n, d, w) => expect(roundTo(n, d)).toBe(w));
   it("formatUnits rounds half up without float noise", () => expect(formatUnits(2.175)).toBe("+2.18u"));
-  it("an edit sends only pick, odds and reasoning and checks only those", () => {
-    const f: TipForm = { match: "x", league: "", kickoffLocal: "", category: "Full Time", pick: "Draw", odds: "3,10", reasoning: " ok " };
-    expect(tipEditBody(f)).toEqual({ pick: "Draw", odds: 3.1, reasoning: "ok" });
+  it("an edit sends only the reasoning and checks only that (pick and odds are fixed)", () => {
+    const f: TipForm = { match: "x", league: "", kickoffLocal: "", category: "Full Time", pick: "Draw", odds: "12", reasoning: " ok " };
+    expect(tipEditBody(f)).toEqual({ reasoning: "ok" });
     expect(tipEditProblems(f)).toEqual({});
-    expect(tipEditProblems({ ...f, odds: "12" }).odds).toBeTruthy();
     expect(tipEditProblems({ ...f, reasoning: "wa.me/123" }).reasoning).toMatch(/contact/i);
   });
   it("posted and edited stamps", () => {
@@ -230,6 +229,8 @@ describe("QA fixes: odds, rounding, edits, stamps", () => {
   it("the tip form keeps match, league, kickoff and market fixed when editing", () => {
     const src = read("app/components/tipsters/TipForm.vue");
     expect(src).toContain("fixed once posted");
+    expect(src).toContain('<fieldset v-if="!tip">');
+    expect(src).toContain('<UiFormField v-if="!tip" v-model="form.odds"');
     expect(src).toContain('emit("edit", tipEditBody(form))');
   });
 });
@@ -250,7 +251,8 @@ describe("QA fixes: sitemap, admin nav, posted times", () => {
     expect(under("/admin/tips/123", "/admin/tips")).toBe(true);
   });
   it("public profile, dashboard and settle queue show when a tip was posted", () => {
-    expect(read("app/pages/tipsters/[handle].vue")).toContain('stampLabel("Posted"');
+    expect(read("app/components/tipsters/TipNotes.vue")).toContain('stampLabel("Posted"');
+    expect(read("app/pages/tipsters/[handle].vue")).toContain("<TipstersTipNotes");
     expect(read("app/pages/tipster.vue")).toContain('stampLabel("Posted"');
     expect(read("app/pages/admin/tips/pending.vue")).toContain("Posted {{ formatShortDateTime(t.createdAt) }}");
     expect(read("app/pages/tipsters/[handle].vue")).toContain("Odds as entered by the tipster");

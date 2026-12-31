@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { toast } from "@hoppscotch/vue-sonner";
 import type { MyTipster, OwnTipsterTip, Paged, TipsterTipEditInput, TipsterTipInput } from "~/types/tipsters";
-import { BIO_MAX, applicationProblems, asFixtureTip, isLocked, locksAtLabel, stampLabel } from "~/utils/tipsters";
-// Tipster dashboard (active tipsters): post a tip, edit or delete open tips until they lock 5 minutes before kickoff,
-// see settled tips and the record. Results are set by Success Secrets Bet, never here.
+import { BIO_MAX, applicationProblems, asFixtureTip, canWithdraw, isLocked, locksAtLabel, stampLabel, withdrawableUntil } from "~/utils/tipsters";
+// Tipster dashboard (active tipsters): post a tip, edit its reasoning until it locks 5 minutes before kickoff,
+// withdraw it within 10 minutes of posting, see settled tips and the record. Results are set by Success Secrets Bet, never here.
 definePageMeta({ middleware: "auth" });
 useSeoMeta({ title: "Tipster dashboard", robots: "noindex" });
 
@@ -29,15 +29,17 @@ watch(page, () => loadTips().catch(() => toast.error("Settled tips did not load"
 const active = computed(() => me.value?.profile?.status === "active");
 const left = computed(() => Math.max(0, (me.value?.dailyCap ?? 10) - (me.value?.postedToday ?? 0)));
 
-// time: lock state re-evaluated every 30 s
+// time: lock and withdraw state re-evaluated every 15 s
 const now = ref(Date.now());
 let timer: ReturnType<typeof setInterval> | undefined;
-onMounted(() => { timer = setInterval(() => (now.value = Date.now()), 30_000); });
+onMounted(() => { timer = setInterval(() => (now.value = Date.now()), 15_000); });
 onBeforeUnmount(() => clearInterval(timer));
 const tz = useViewerTimeZone();
 const lockedNow = (t: OwnTipsterTip) => t.status !== "pending" || isLocked(t.kickoffTime, now.value);
+const withdrawOpen = (t: OwnTipsterTip) => canWithdraw(t, now.value);
+const hhmm = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, ...(tz.value ? { timeZone: tz.value } : {}) });
 
-/* profile: a new display name waits for admin review; bio edits are live */
+/* profile: a new display name or bio waits for admin review (the profile keeps the old one until then) */
 const profileOpen = ref(false);
 const profileBusy = ref(false);
 const profileError = ref("");
@@ -46,7 +48,7 @@ const pf = reactive({ displayName: "", bio: "" });
 function openProfile() {
   const p = me.value?.profile;
   if (!p) return;
-  pf.displayName = p.pendingDisplayName ?? p.displayName; pf.bio = p.bio;
+  pf.displayName = p.pendingDisplayName ?? p.displayName; pf.bio = p.pendingBio ?? p.bio;
   profileError.value = ""; profileTouched.value = false; profileOpen.value = true;
 }
 const profileProblems = computed(() => {
@@ -61,7 +63,7 @@ async function saveProfile() {
     const p = await api.tipsters.updateMe({ displayName: pf.displayName.trim(), bio: pf.bio.trim() });
     if (me.value) me.value.profile = p;
     profileOpen.value = false;
-    toast.success(p.pendingDisplayName ? "Saved. Your new name is waiting for review" : "Profile saved");
+    toast.success(p.pendingDisplayName || p.pendingBio ? "Saved. Your changes are waiting for review" : "Profile saved");
   } catch (e) { profileError.value = apiMessage(e, "Could not save your profile"); } finally { profileBusy.value = false; }
 }
 
@@ -102,20 +104,21 @@ async function saveEdit(body: TipsterTipEditInput) {
   } finally { editBusy.value = false; }
 }
 
-/* delete */
-const deleting = ref<OwnTipsterTip | null>(null);
-const deleteBusy = ref(false);
-async function doDelete() {
-  if (!deleting.value) return;
-  deleteBusy.value = true;
+/* withdraw: within 10 minutes of posting only; never deleted, the profile shows how many */
+const withdrawing = ref<OwnTipsterTip | null>(null);
+const withdrawBusy = ref(false);
+async function doWithdraw() {
+  if (!withdrawing.value) return;
+  withdrawBusy.value = true;
+  const t = withdrawing.value;
   try {
-    await api.tipsters.deleteTip(deleting.value.id);
-    upcoming.value = upcoming.value.filter((x) => x.id !== deleting.value!.id);
-    announce.value = `Tip deleted: ${deleting.value.match}.`;
-    deleting.value = null;
-    toast.success("Tip deleted");
+    await api.tipsters.withdrawTip(t.id);
+    upcoming.value = upcoming.value.filter((x) => x.id !== t.id);
+    announce.value = `Tip withdrawn: ${t.match}.`;
+    withdrawing.value = null;
+    toast.success("Tip withdrawn");
     loadMe().catch(() => {});
-  } catch (e) { toast.error(apiMessage(e, "Could not delete the tip")); loadTips().catch(() => {}); deleting.value = null; } finally { deleteBusy.value = false; }
+  } catch (e) { toast.error(apiMessage(e, "Could not withdraw the tip")); loadTips().catch(() => {}); withdrawing.value = null; } finally { withdrawBusy.value = false; }
 }
 const settledTips = computed(() => (settled.value?.data ?? []).map(asFixtureTip));
 const totalPages = computed(() => settled.value?.meta.totalPages ?? 1);
@@ -150,6 +153,7 @@ const totalPages = computed(() => settled.value?.meta.totalPages ?? 1);
         </div>
       </div>
       <p v-if="me.profile.pendingDisplayName" class="mt-3 flex items-start gap-2 text-sm" role="status"><UiIcon name="clock" :size="16" class="mt-0.5 shrink-0 text-muted" /><span>Your new name <span class="font-semibold">{{ me.profile.pendingDisplayName }}</span> is waiting for review. Your profile shows {{ me.profile.displayName }} until it is approved.</span></p>
+      <p v-if="me.profile.pendingBio !== null || me.profile.pendingLeagues" class="mt-2 flex items-start gap-2 text-sm" role="status"><UiIcon name="clock" :size="16" class="mt-0.5 shrink-0 text-muted" /><span>Your profile changes ({{ [me.profile.pendingBio !== null ? "about you" : "", me.profile.pendingLeagues ? "leagues" : ""].filter(Boolean).join(" and ") }}) are waiting for review. Your profile shows the old text until they are approved.</span></p>
 
       <section v-if="me.stats" class="mt-6" aria-labelledby="my-record-h">
         <h2 id="my-record-h" class="font-display text-xl">Your record</h2>
@@ -160,7 +164,7 @@ const totalPages = computed(() => settled.value?.meta.totalPages ?? 1);
         <div class="min-w-0 space-y-8">
           <section aria-labelledby="open-h">
             <h2 id="open-h" class="font-display text-xl">Your open tips</h2>
-            <p class="mt-1 text-sm text-muted">Edit or delete a tip until 5 minutes before kickoff. After that it is locked and Success Secrets Bet settles it after full time.</p>
+            <p class="mt-1 text-sm text-muted">The match, pick and odds are fixed once posted. You can add to the reasoning until 5 minutes before kickoff, and withdraw a tip within 10 minutes of posting. Success Secrets Bet settles every tip after full time.</p>
             <UiEmptyState v-if="!upcoming.length" class="mt-3" title="No open tips" text="Tips you post appear here until they are settled." icon="calendarDays" />
             <ul v-else class="fx-panel mt-3 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
               <li v-for="t in upcoming" :key="t.id">
@@ -168,8 +172,8 @@ const totalPages = computed(() => settled.value?.meta.totalPages ?? 1);
                 <div class="flex flex-wrap items-center justify-between gap-2 px-3 pb-2 sm:px-4">
                   <span class="inline-flex items-center gap-1.5 text-xs" :class="lockedNow(t) ? 'font-semibold text-fg' : 'text-muted'"><UiIcon :name="lockedNow(t) ? 'lock' : 'clock'" :size="14" />{{ lockedNow(t) ? "Locked: waiting for the result" : locksAtLabel(t.kickoffTime, tz) }}</span>
                   <span v-if="!lockedNow(t)" class="flex gap-1">
-                    <button type="button" class="btn btn-ghost btn-sm" :aria-label="`Edit ${t.match}`" @click="openEdit(t)"><UiIcon name="edit" :size="16" />Edit</button>
-                    <button type="button" class="btn btn-danger-quiet btn-sm" :aria-label="`Delete ${t.match}`" @click="deleting = t"><UiIcon name="trash" :size="16" />Delete</button>
+                    <button type="button" class="btn btn-ghost btn-sm" :aria-label="`Edit the reasoning for ${t.match}`" @click="openEdit(t)"><UiIcon name="edit" :size="16" />Edit reasoning</button>
+                    <button v-if="withdrawOpen(t)" type="button" class="btn btn-danger-quiet btn-sm" :aria-label="`Withdraw ${t.match}, possible until ${hhmm(withdrawableUntil(t.postedAt, t.kickoffTime))}`" @click="withdrawing = t"><UiIcon name="rotateCcw" :size="16" />Withdraw until {{ hhmm(withdrawableUntil(t.postedAt, t.kickoffTime)) }}</button>
                   </span>
                 </div>
                 <p v-if="t.reasoning" class="px-3 pb-1 text-sm text-muted sm:px-4">{{ t.reasoning }}</p>
@@ -203,8 +207,8 @@ const totalPages = computed(() => settled.value?.meta.totalPages ?? 1);
       </div>
     </template>
 
-    <UiModal :open="!!editing" :title="editing ? `Edit ${editing.match}` : 'Edit tip'" @close="editing = null">
-      <TipstersTipForm v-if="editing" id-prefix="edit" :tip="editing" submit-label="Save tip" :busy="editBusy" :server-error="editError" @edit="saveEdit" @cancel="editing = null" />
+    <UiModal :open="!!editing" :title="editing ? `Reasoning: ${editing.match}` : 'Edit reasoning'" @close="editing = null">
+      <TipstersTipForm v-if="editing" id-prefix="edit" :tip="editing" submit-label="Save reasoning" :busy="editBusy" :server-error="editError" @edit="saveEdit" @cancel="editing = null" />
     </UiModal>
     <UiModal :open="profileOpen" title="Edit profile" @close="profileOpen = false">
       <form id="profile-form" class="space-y-4" novalidate @submit.prevent="saveProfile">
@@ -213,7 +217,7 @@ const totalPages = computed(() => settled.value?.meta.totalPages ?? 1);
         <div>
           <label for="profile-bio" class="label">About you</label>
           <textarea id="profile-bio" v-model="pf.bio" rows="4" :maxlength="BIO_MAX" class="input" :class="profileTouched && profileProblems.bio ? 'input-error' : ''" :aria-invalid="profileTouched && profileProblems.bio ? 'true' : undefined" aria-describedby="profile-bio-h" />
-          <p id="profile-bio-h" class="mt-1 text-sm" :class="profileTouched && profileProblems.bio ? 'text-lost' : 'text-muted'">{{ (profileTouched && profileProblems.bio) || `Shows on your profile at once. No links or contact details. ${pf.bio.length}/${BIO_MAX}` }}</p>
+          <p id="profile-bio-h" class="mt-1 text-sm" :class="profileTouched && profileProblems.bio ? 'text-lost' : 'text-muted'">{{ (profileTouched && profileProblems.bio) || `Checked by Success Secrets Bet before it shows. No links or contact details. ${pf.bio.length}/${BIO_MAX}` }}</p>
         </div>
         <div class="flex justify-end gap-2">
           <UiButton variant="secondary" @click="profileOpen = false">Cancel</UiButton>
@@ -221,11 +225,11 @@ const totalPages = computed(() => settled.value?.meta.totalPages ?? 1);
         </div>
       </form>
     </UiModal>
-    <UiModal :open="!!deleting" title="Delete this tip?" @close="deleting = null">
-      <p class="text-sm text-muted"><span class="font-semibold text-fg">{{ deleting?.match }}</span>, {{ deleting?.pick }} at {{ deleting ? Number(deleting.odds).toFixed(2) : "" }}. It is removed from your profile but still counts towards today's {{ me?.dailyCap ?? 10 }} tips. You can delete a tip only until 5 minutes before kickoff.</p>
+    <UiModal :open="!!withdrawing" title="Withdraw this tip?" @close="withdrawing = null">
+      <p class="text-sm text-muted"><span class="font-semibold text-fg">{{ withdrawing?.match }}</span>, {{ withdrawing?.pick }} at {{ withdrawing ? Number(withdrawing.odds).toFixed(2) : "" }}. It leaves your open tips and is never settled. Your public profile shows how many tips you have withdrawn, and it still counts towards today's {{ me?.dailyCap ?? 10 }} tips. You cannot post another tip on this match.</p>
       <div class="mt-5 flex justify-end gap-2">
-        <UiButton variant="secondary" @click="deleting = null">Keep it</UiButton>
-        <UiButton variant="danger" :loading="deleteBusy" @click="doDelete">Delete tip</UiButton>
+        <UiButton variant="secondary" @click="withdrawing = null">Keep it</UiButton>
+        <UiButton variant="danger" :loading="withdrawBusy" @click="doWithdraw">Withdraw tip</UiButton>
       </div>
     </UiModal>
   </div>

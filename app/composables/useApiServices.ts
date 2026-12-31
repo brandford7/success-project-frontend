@@ -7,7 +7,7 @@ import type { AdminPartner, PartnerInput, PromoSettings, PromoStats } from "~/ty
 import type { Placement } from "~/utils/promotions";
 import type {
   AdminTipsterDetail, AdminTipsterList, MyTipster, OwnTipsterProfile, OwnTipsterTip, Paged, PublicTipsterProfile, TipsterApplication,
-  StrikeResult, TipsterListItem, TipsterSort, TipsterStatus, TipsterTipEditInput, TipsterTipInput,
+  OddsCorrection, SettleCheck, StrikeResult, TipsterListItem, TipsterSort, TipsterStatus, TipsterTipEditInput, TipsterTipInput,
 } from "~/types/tipsters";
 
 /** Thin, typed wrappers around the backend. Pages/components never build URLs themselves. */
@@ -37,7 +37,8 @@ export function useApiServices() {
       myTips: (page = 1) => $api.get<{ upcoming: OwnTipsterTip[]; settled: Paged<OwnTipsterTip> }>("/tipsters/me/tips", { params: { page } }).then((r) => r.data),
       postTip: (body: TipsterTipInput) => $api.post<OwnTipsterTip>("/tipsters/me/tips", body).then((r) => r.data),
       updateTip: (id: string, body: TipsterTipEditInput) => $api.patch<OwnTipsterTip>(`/tipsters/me/tips/${id}`, body).then((r) => r.data),
-      deleteTip: (id: string) => $api.delete(`/tipsters/me/tips/${id}`),
+      /** Withdraw within 10 minutes of posting (never deleted; the profile shows the count). */
+      withdrawTip: (id: string) => $api.post<{ withdrawnAt: string }>(`/tipsters/me/tips/${id}/withdraw`).then((r) => r.data),
     },
     /** Tipster review (admin only). */
     adminTipsters: {
@@ -47,8 +48,13 @@ export function useApiServices() {
       reject: (id: string, reason: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/reject`, { reason }).then((r) => r.data.profile),
       suspend: (id: string, reason: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/suspend`, { reason }).then((r) => r.data.profile),
       reinstate: (id: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/reinstate`).then((r) => r.data.profile),
-      approveName: (id: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/name/approve`).then((r) => r.data.profile),
-      rejectName: (id: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/name/reject`).then((r) => r.data.profile),
+      /** Waiting profile changes (display name, bio, leagues), approved or rejected together. */
+      approveChanges: (id: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/changes/approve`).then((r) => r.data.profile),
+      rejectChanges: (id: string) => $api.post<{ profile: OwnTipsterProfile }>(`/admin/tipsters/${id}/changes/reject`).then((r) => r.data.profile),
+      /** Posted time, kickoff and late-post warnings for tipster tips in the settle queue. */
+      settleChecks: (ids: string[]) => $api.post<{ data: SettleCheck[] }>("/admin/tipsters/tips/checks", { ids }).then((r) => r.data.data),
+      /** Set a tipster tip to the real odds (logged with the reason, shown on the tip). */
+      correctOdds: (tipId: string, odds: number, reason: string) => $api.post<OddsCorrection>(`/admin/tipsters/tips/${tipId}/odds`, { odds, reason }).then((r) => r.data),
       /** Void a tipster tip as posted after kick-off / wrong fixture, with a strike on the tipster. */
       strike: (tipId: string, reason: string) => $api.post<StrikeResult>(`/admin/tipsters/tips/${tipId}/strike`, { reason }).then((r) => r.data),
     },
@@ -141,9 +147,9 @@ export function useApiServices() {
       /** move or cancel a schedule: null = publish now → { id, publishAt, scheduled } */
       setSchedule: (id: string, publishAt: string | null) => $api.patch<{ id: string; publishAt: string | null; scheduled: boolean }>(`/admin/tips/${id}/schedule`, { publishAt }).then((r) => r.data),
       /** settle many: dryRun returns suggestedStatus per row; a real run needs a confirmed status on every row */
-      settleBulk: (rows: { tipId: string; homeScore: number; awayScore: number; status?: string; resultNotes?: string }[], dryRun = false) =>
+      settleBulk: (rows: { tipId: string; homeScore: number; awayScore: number; status?: string; resultNotes?: string; kickoffConfirmed?: boolean }[], dryRun = false) =>
         $api.post<{ dryRun: boolean; results: { tipId: string; ok: boolean; suggestedStatus?: string | null; status?: string; alreadySettled?: boolean; error?: string }[] }>("/admin/tips/settle-bulk", { dryRun, rows }).then((r) => r.data),
-      settleOne: (id: string, body: { status: string; homeScore?: number; awayScore?: number; resultNotes?: string }) =>
+      settleOne: (id: string, body: { status: string; homeScore?: number; awayScore?: number; resultNotes?: string; kickoffConfirmed?: boolean }) =>
         $api.patch<Tip>(`/tips/${id}/status`, body).then((r) => r.data),
     },
     admin: {

@@ -1,5 +1,5 @@
-import type { FormLetter, TipsterStats, TipsterTipInput } from "~/types/tipsters";
-import { bannedMessage, bannedPhrase, brandProblem, contactProblem, displayNameStaffProblem, handleReserved, visibleAlnum } from "./tipster-text";
+import type { FormLetter, TipEditEntry, TipsterStats, TipsterTipInput } from "~/types/tipsters";
+import { bannedMessage, bannedPhrase, brandProblem, contactProblem, displayNameStaffProblem, handleReserved, visibleAlnum, zalgoProblem } from "./tipster-text";
 
 /**
  * Tipster marketplace rules on the client, mirroring the API (backend src/tipsters/tipster-rules.ts and
@@ -24,7 +24,9 @@ export const MAX_AHEAD_MS = 14 * 86_400_000;
 export const DAILY_TIP_CAP = 10;
 export const ODDS_MIN = 1.1;
 export const ODDS_MAX = 10;
-export const RANKED_MIN_SETTLED = 10;
+export const RANKED_MIN_SETTLED = 20;
+/** A tip can be withdrawn only this soon after posting (and before the lock). */
+export const WITHDRAW_WINDOW_MS = 10 * 60_000;
 
 /** The markets tipsters can use: category -> picks (the stored labels). */
 export const TIPSTER_MARKETS: { category: string; label: string; picks: string[] }[] = [
@@ -34,8 +36,8 @@ export const TIPSTER_MARKETS: { category: string; label: string; picks: string[]
 ];
 
 export const SORT_OPTIONS: { value: "profit" | "winRate" | "tips"; label: string }[] = [
-  { value: "profit", label: "Profit" },
   { value: "winRate", label: "Win rate" },
+  { value: "profit", label: "Profit" },
   { value: "tips", label: "Most tips" },
 ];
 
@@ -51,17 +53,16 @@ export function displayNameProblem(name: string): string | null {
   const dn = name.trim();
   if (dn.length < DISPLAY_NAME_MIN || dn.length > DISPLAY_NAME_MAX) return `${DISPLAY_NAME_MIN} to ${DISPLAY_NAME_MAX} characters`;
   if (visibleAlnum(dn) < 2) return "At least 2 letters or numbers";
-  const staff = displayNameStaffProblem(dn) ?? brandProblem(dn) ?? contactProblem(dn);
-  if (staff) return staff;
-  const b = bannedPhrase(dn);
-  return b ? bannedMessage(b) : null;
+  return zalgoProblem(dn) ?? displayNameStaffProblem(dn) ?? brandProblem([dn], { name: true }) ?? textProblem(dn);
 }
 
-/** Free text (bio, reasoning, match, league): promises, contact details, the site name (bio only). */
-export function textProblem(text: string, opts: { brand?: boolean } = {}): string | null {
-  const b = bannedPhrase(text);
+/** Free text (bio, leagues, reasoning, match, league): stacked marks, promises, contact details, the site name. */
+export function textProblem(...texts: Array<string | null | undefined>): string | null {
+  const z = zalgoProblem(...texts);
+  if (z) return z;
+  const b = bannedPhrase(...texts);
   if (b) return bannedMessage(b);
-  return contactProblem(text) ?? (opts.brand ? brandProblem(text) : null);
+  return contactProblem(...texts) ?? brandProblem(texts) ?? null;
 }
 
 /** Suggest a handle from a display name: "Kofi Mensah" -> "kofi_mensah". */
@@ -77,10 +78,10 @@ export function applicationProblems(f: ApplicationForm, handleFixed = false): Pa
   const dp = displayNameProblem(f.displayName);
   if (dp) p.displayName = dp;
   if (f.bio.trim().length > BIO_MAX) p.bio = `${BIO_MAX} characters at most`;
-  else { const bp = textProblem(f.bio, { brand: true }); if (bp) p.bio = bp; }
+  else { const bp = textProblem(f.bio); if (bp) p.bio = bp; }
   if (f.leagues.length > LEAGUES_MAX) p.leagues = `Choose at most ${LEAGUES_MAX} leagues`;
   else if (f.leagues.some((l) => l.length > LEAGUE_MAX)) p.leagues = `League names are ${LEAGUE_MAX} characters at most`;
-  else { const lp = contactProblem(...f.leagues); if (lp) p.leagues = lp; }
+  else { const lp = textProblem(...f.leagues); if (lp) p.leagues = lp; }
   return p;
 }
 
@@ -154,17 +155,36 @@ export function tipFormProblems(f: TipForm, now = Date.now()): Partial<Record<ke
   return p;
 }
 
-/** Problems for an edit: only pick, odds and reasoning can change after posting (the kickoff may have passed the 14-day window check, so it is not re-checked). */
+/** Problems for an edit: only the reasoning can change after posting. */
 export function tipEditProblems(f: TipForm): Partial<Record<keyof TipForm, string>> {
   const all = tipFormProblems(f);
-  const p: Partial<Record<keyof TipForm, string>> = {};
-  for (const k of ["pick", "odds", "reasoning"] as const) if (all[k]) p[k] = all[k];
-  return p;
+  return all.reasoning ? { reasoning: all.reasoning } : {};
 }
 
-/** The body of an edit: pick, odds and reasoning only (match, league, kickoff and market are fixed). */
-export function tipEditBody(f: TipForm): { pick: string; odds: number; reasoning: string } {
-  return { pick: f.pick, odds: Number(f.odds.replace(",", ".")), reasoning: f.reasoning.trim() };
+/** The body of an edit: the reasoning only (match, league, kickoff, market, pick and odds are fixed). */
+export function tipEditBody(f: TipForm): { reasoning: string } {
+  return { reasoning: f.reasoning.trim() };
+}
+
+/* ---------- withdrawing and the edit log ---------- */
+
+/** End of the withdraw window: 10 minutes after posting, never after the lock (mirrors the API). */
+export function withdrawableUntil(postedAt: string | Date, kickoff: string | Date): Date {
+  return new Date(Math.min(new Date(postedAt).getTime() + WITHDRAW_WINDOW_MS, lockTime(kickoff).getTime()));
+}
+export const canWithdraw = (t: { postedAt: string; kickoffTime: string; status: string }, now = Date.now()) =>
+  t.status === "pending" && now < withdrawableUntil(t.postedAt, t.kickoffTime).getTime();
+
+const FIELD_LABEL: Record<string, string> = { reasoning: "Reasoning", odds: "Odds", pick: "Pick" };
+const shortValue = (v: unknown) => {
+  if (v === null || v === undefined || v === "") return "(none)";
+  const s = typeof v === "number" ? v.toFixed(2) : String(v);
+  return s.length > 80 ? `${s.slice(0, 79)}\u2026` : s;
+};
+/** One edit-log line: "Odds changed by admin: 2.50 to 1.85". */
+export function editLine(e: TipEditEntry): { label: string; from: string; to: string } {
+  const who = e.by === "admin" ? "by admin" : "by the tipster";
+  return { label: `${FIELD_LABEL[e.field] ?? e.field} changed ${who}`, from: shortValue(e.from), to: shortValue(e.to) };
 }
 
 export function tipBody(f: TipForm): TipsterTipInput {

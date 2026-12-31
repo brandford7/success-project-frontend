@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { asFixtureTip, formResults, recordLine, stampLabel } from "~/utils/tipsters";
-import type { TipsterTip } from "~/types/tipsters";
+import { asFixtureTip, formResults, recordLine } from "~/utils/tipsters";
 import { pageParam } from "~/utils/hubs";
 import { formatDate } from "~/utils/format";
 // Public tipster profile: server-rendered. Header, record figures, form, open tips, then settled tips (?page=N).
@@ -30,11 +29,7 @@ const stats = computed(() => data.value?.stats);
 const upcoming = computed(() => (data.value?.upcoming ?? []).map(asFixtureTip));
 const history = computed(() => (data.value?.history.data ?? []).map(asFixtureTip));
 const totalPages = computed(() => data.value?.history.meta.totalPages ?? 1);
-// posted / edited times, shown under each tip so anyone can compare them with the real kickoff
-const stamps = (tip: unknown) => {
-  const x = tip as TipsterTip;
-  return [stampLabel("Posted", x.postedAt), x.editedAt ? stampLabel("Edited", x.editedAt) : ""].filter(Boolean).join(" · ");
-};
+const tz = useViewerTimeZone();
 const pageTo = (p: number) => ({ path: `/tipsters/${handle.value}`, query: p > 1 ? { page: String(p) } : {} });
 
 useSeoMeta({
@@ -61,7 +56,7 @@ watch(page, () => { if (import.meta.client) document.getElementById("history-h")
           <TipstersAvatar :name="t.displayName" :size="56" />
           <div class="min-w-0">
             <h1 class="text-3xl font-extrabold sm:text-4xl">{{ t.displayName }}</h1>
-            <p class="hero-muted text-sm">@{{ t.handle }}<template v-if="t.memberSince"> · Tipster since {{ formatDate(t.memberSince) }}</template></p>
+            <p class="hero-muted text-sm">@{{ t.handle }}<template v-if="t.memberSince"> · Tipster since {{ formatDate(t.memberSince) }}</template> · Withdrawn tips: {{ t.withdrawnCount ?? 0 }}</p>
           </div>
         </div>
         <p v-if="t?.bio" class="mt-3 max-w-[65ch] whitespace-pre-line">{{ t.bio }}</p>
@@ -75,17 +70,17 @@ watch(page, () => { if (import.meta.client) document.getElementById("history-h")
         <section aria-labelledby="record-h">
           <h2 id="record-h" class="font-display text-xl">Record</h2>
           <TipstersFigures class="mt-2" :stats="stats" />
-          <p class="mt-2 text-xs text-muted">1 unit per tip. Odds as entered by the tipster.</p>
+          <p class="mt-2 text-xs text-muted">1 unit per tip. Odds as entered by the tipster, unless marked "Odds corrected by admin". Withdrawn tips ({{ t.withdrawnCount ?? 0 }}) are not counted: a tip can be withdrawn only within 10 minutes of posting.</p>
           <div v-if="stats.form.length" class="mt-3 flex flex-wrap items-center gap-3 text-sm"><span class="text-muted">Last {{ stats.form.length }}, newest on the right</span><TipsFormStrip :results="formResults(stats.form)" /></div>
         </section>
 
         <section class="mt-8" aria-labelledby="open-h">
           <h2 id="open-h" class="font-display text-xl">Open tips</h2>
-          <p class="mt-1 text-sm text-muted">Each tip locks 5 minutes before kickoff and is settled by Success Secrets Bet after full time. Odds as entered by the tipster.</p>
+          <p class="mt-1 text-sm text-muted">One tip per match. The pick and odds are fixed once posted; only the reasoning can change, and every change is listed under the tip. Each tip locks 5 minutes before kickoff and is settled by Success Secrets Bet after full time.</p>
           <div class="mt-3">
             <UiEmptyState v-if="!upcoming.length" title="No open tips" text="New tips from this tipster appear here before kickoff." icon="calendarDays" />
             <TipsFixtureList v-else :tips="upcoming" :house="false" :promos="false" :day-level="3">
-              <template #after="{ tip }"><p class="px-3 pb-2 text-xs text-muted sm:px-4">{{ stamps(tip) }}</p></template>
+              <template #after="{ tip }"><TipstersTipNotes :tip="tip" :tz="tz" /></template>
             </TipsFixtureList>
           </div>
         </section>
@@ -95,7 +90,7 @@ watch(page, () => { if (import.meta.client) document.getElementById("history-h")
           <div class="mt-3" :aria-busy="pending" aria-live="polite">
             <UiEmptyState v-if="!history.length" title="No settled tips yet" text="Results appear here after full time, once a tip is marked won, lost or void." icon="history" />
             <TipsFixtureList v-else :tips="history" order="desc" :house="false" :promos="false" :day-level="3" :class="pending ? 'opacity-60' : ''">
-              <template #after="{ tip }"><p class="px-3 pb-2 text-xs text-muted sm:px-4">{{ stamps(tip) }}</p></template>
+              <template #after="{ tip }"><TipstersTipNotes :tip="tip" :tz="tz" /></template>
             </TipsFixtureList>
           </div>
           <nav v-if="totalPages > 1" class="mt-4 flex items-center justify-between gap-2" aria-label="Settled tip pages">

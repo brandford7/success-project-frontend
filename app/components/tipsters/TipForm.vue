@@ -4,7 +4,7 @@ import { ODDS_MAX, ODDS_MIN, REASONING_MAX, TIPSTER_MARKETS, blankTipForm, isoTo
 import { formatKickoff } from "~/utils/format";
 // Post or edit a tipster tip. Same rules as the API (checked again there): "Home vs Away", kickoff 5 minutes to
 // 14 days ahead in the visitor's local time, the seven stage-1 picks, odds 1.10 to 10.00, optional reasoning.
-// Editing (`tip` given): match, league, kickoff and market are fixed once posted; only pick, odds and reasoning change.
+// Editing (`tip` given): match, league, kickoff, market, pick and odds are fixed once posted; only the reasoning changes.
 const props = defineProps<{ tip?: OwnTipsterTip | null; busy?: boolean; serverError?: string; submitLabel: string; idPrefix: string }>();
 const emit = defineEmits<{ submit: [TipsterTipInput]; edit: [TipsterTipEditInput]; cancel: [] }>();
 const editMode = computed(() => !!props.tip);
@@ -57,8 +57,10 @@ const p = props.idPrefix;
         <dt class="text-muted">League</dt><dd>{{ tip.league }}</dd>
         <dt class="text-muted">Kickoff</dt><dd>{{ formatKickoff(new Date(tip.kickoffTime)) }}</dd>
         <dt class="text-muted">Market</dt><dd>{{ market.label }}</dd>
+        <dt class="text-muted">Pick</dt><dd class="font-semibold">{{ pickLabel(tip.pick) }}</dd>
+        <dt class="text-muted">Odds</dt><dd class="tabular-nums">{{ Number(tip.odds).toFixed(2) }}</dd>
       </dl>
-      <p class="text-sm text-muted">The match, league, kickoff and market are fixed once posted. If one of them is wrong, delete the tip and post it again.</p>
+      <p class="text-sm text-muted">Everything above is fixed once posted. Only the reasoning can change, and every change shows on your profile. A tip can be withdrawn only within 10 minutes of posting.</p>
     </template>
     <template v-else>
     <UiFormField v-model="form.match" label="Match" required autocomplete="off" hint='Home team first, for example "Arsenal vs Chelsea".' :error="shown('match')" />
@@ -75,14 +77,14 @@ const p = props.idPrefix;
       </div>
     </fieldset>
     </template>
-    <fieldset>
+    <fieldset v-if="!tip">
       <legend class="label">Pick<span class="text-lost" aria-hidden="true"> *</span></legend>
       <div class="seg-group" :class="market.picks.length === 3 ? 'grid-cols-3' : 'grid-cols-2'" role="radiogroup" aria-label="Pick" :aria-invalid="shown('pick') ? 'true' : undefined" :aria-describedby="shown('pick') ? `${p}-pe` : undefined">
         <button v-for="pk in market.picks" :key="pk" type="button" role="radio" class="seg px-2" :aria-checked="form.pick === pk" @click="form.pick = pk">{{ pickLabel(pk) }}</button>
       </div>
       <p v-if="shown('pick')" :id="`${p}-pe`" class="error-message" role="alert">{{ shown("pick") }}</p>
     </fieldset>
-    <UiFormField v-model="form.odds" label="Odds" required inputmode="decimal" autocomplete="off" :hint="`Decimal odds from ${ODDS_MIN.toFixed(2)} to ${ODDS_MAX.toFixed(2)}, as offered when you post. Shown as entered by you.`" :error="shown('odds')" />
+    <UiFormField v-if="!tip" v-model="form.odds" label="Odds" required inputmode="decimal" autocomplete="off" :hint="`Decimal odds from ${ODDS_MIN.toFixed(2)} to ${ODDS_MAX.toFixed(2)}, as offered when you post. Pick and odds cannot change after posting.`" :error="shown('odds')" />
     <div>
       <label :for="`${p}-r`" class="label">Reasoning</label>
       <textarea :id="`${p}-r`" v-model="form.reasoning" rows="3" :maxlength="REASONING_MAX" class="input" :class="shown('reasoning') ? 'input-error' : ''" :aria-invalid="shown('reasoning') ? 'true' : undefined" :aria-describedby="`${p}-rh`" />

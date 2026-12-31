@@ -24,7 +24,7 @@ export interface TipsterStats {
   /** last 10 results, newest first */
   form: FormLetter[];
   streak: { type: "W" | "L"; count: number } | null;
-  /** fewer than 10 settled tips */
+  /** fewer than 20 settled tips: not ranked yet */
   isNew: boolean;
 }
 
@@ -44,13 +44,29 @@ export interface TipsterTip {
   isVip: false;
   /** When the tipster posted it (server time): compare with the real kickoff. */
   postedAt: string;
-  /** Last edit of pick, odds or reasoning, or null. */
+  /** Last reasoning edit by the tipster, or null. */
   editedAt: string | null;
+  /** When an admin set the odds to the real price, or null. */
+  oddsCorrectedAt: string | null;
+  /** Every change after posting, oldest first. */
+  edits: TipEditEntry[];
+}
+
+export interface TipEditEntry {
+  by: "tipster" | "admin";
+  field: string;
+  from: unknown;
+  to: unknown;
+  at: string;
 }
 
 export interface OwnTipsterTip extends TipsterTip {
   locksAt: string;
   locked: boolean;
+  /** End of the withdraw window (10 minutes after posting, never after the lock). */
+  withdrawableUntil: string;
+  /** Admin view only: when the tipster withdrew it. */
+  withdrawnAt?: string | null;
 }
 
 export interface TipsterListItem {
@@ -68,7 +84,7 @@ export interface Paged<T> {
 }
 
 export interface PublicTipsterProfile {
-  tipster: { handle: string; displayName: string; bio: string; leagues: string[]; memberSince: string | null };
+  tipster: { handle: string; displayName: string; bio: string; leagues: string[]; memberSince: string | null; withdrawnCount: number };
   stats: TipsterStats;
   upcoming: TipsterTip[];
   history: Paged<TipsterTip>;
@@ -80,6 +96,10 @@ export interface OwnTipsterProfile {
   displayName: string;
   /** A new display name waiting for admin review. */
   pendingDisplayName: string | null;
+  /** A new bio waiting for admin review. */
+  pendingBio: string | null;
+  /** New leagues waiting for admin review. */
+  pendingLeagues: string[] | null;
   bio: string;
   leagues: string[];
   status: TipsterStatus;
@@ -120,6 +140,8 @@ export interface AdminTipsterRow {
   handle: string;
   displayName: string;
   pendingDisplayName: string | null;
+  pendingBio: string | null;
+  pendingLeagues: string[] | null;
   strikes: number;
   bio: string;
   leagues: string[];
@@ -148,6 +170,7 @@ export interface AdminTipsterDetail {
     lastStrikeReason: string | null;
     lastStrikeAt: string | null;
     considerSuspending: boolean;
+    withdrawnCount: number;
   };
   user: { email: string | null; emailVerifiedAt: string | null; createdAt: string } | null;
   stats: TipsterStats;
@@ -164,9 +187,22 @@ export interface ProfileEdit {
 }
 
 export interface TipsterTipEditInput {
-  pick?: string;
-  odds?: number;
   reasoning?: string;
+}
+
+export interface SettleCheck {
+  tipId: string;
+  postedAt: string;
+  tipsterKickoff: string;
+  flagged: boolean;
+  flags: { kind: "kickoff-differs" | "posted-near-kickoff"; source: "house" | "tipster"; kickoffTime: string }[];
+}
+
+export interface OddsCorrection {
+  tipId: string;
+  odds: number;
+  previousOdds: number;
+  oddsCorrectedAt: string;
 }
 
 export interface StrikeResult {

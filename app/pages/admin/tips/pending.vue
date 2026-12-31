@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { toast } from "@hoppscotch/vue-sonner";
 import type { Tip } from "~/types/tip";
+import type { SettleCheck } from "~/types/tipsters";
+import { ODDS_MAX, ODDS_MIN, REASON_MAX } from "~/utils/tipsters";
 import { suggestResult, type SettleResult } from "~/utils/settle";
 import { splitTeams } from "~/utils/tipDrafts";
 import { teamCodes } from "~/utils/adminTips";
 // Settle queue, in bulk: enter the final score per row and the suggested result (from score + pick, for common
 // full-time markets) appears; confirm it or pick another. "Settle N tips" shows a summary first, then settles them
 // in one request and reports each row.
+// Tipster tips also need a kickoff check: "Real kickoff was after posting" (settle normally) or "Posted after the
+// match started" (void with a strike). Rows are flagged when another source has the same match at a different
+// kickoff or a kickoff within 2 hours of the posted time. The admin can also correct the odds to the real price.
 definePageMeta({ layout: "admin", middleware: "admin" });
 useSeoMeta({ title: "Admin: settle tips", robots: "noindex" });
 
@@ -19,7 +24,12 @@ const scope = computed(() => (route.query.scope === "all" ? "all" : route.query.
 const rows = ref<Tip[]>([]);
 const loading = ref(true);
 const failed = ref(false);
-type Draft = { chosen: "" | SettleResult; home: string; away: string; notes: string; open: boolean; done?: SettleResult; error?: string };
+type KickoffCheck = "" | "ok" | "late";
+type Draft = {
+  chosen: "" | SettleResult; home: string; away: string; notes: string; open: boolean; done?: SettleResult; error?: string;
+  kickoff: KickoffCheck; strikeReason: string; oddsOpen: boolean; odds: string; oddsReason: string;
+};
+const checks = reactive<Record<string, SettleCheck>>({});
 const drafts = reactive<Record<string, Draft>>({});
 const confirmOpen = ref(false);
 const busy = ref(false);
@@ -34,8 +44,41 @@ async function load() {
     rows.value = r.data
       .filter((t) => scope.value === "all" || +new Date(t.kickoffTime) < now)
       .sort((a, b) => +new Date(a.kickoffTime) - +new Date(b.kickoffTime)); // oldest first: that is the queue
-    for (const t of rows.value) drafts[t.id] ??= { chosen: "", home: "", away: "", notes: "", open: false };
+    for (const t of rows.value) drafts[t.id] ??= { chosen: "", home: "", away: "", notes: "", open: false, kickoff: "", strikeReason: "", oddsOpen: false, odds: "", oddsReason: "" };
+    const tipsterIds = rows.value.filter((t) => t.tipster).map((t) => t.id);
+    if (tipsterIds.length) api.adminTipsters.settleChecks(tipsterIds).then((list) => { for (const c of list) checks[c.tipId] = c; }).catch(() => {});
   } catch { failed.value = true; } finally { loading.value = false; }
+}
+const isTipster = (t: Tip) => !!t.tipster;
+const FLAG_TEXT = { "kickoff-differs": "has this match with a different kickoff", "posted-near-kickoff": "has a kickoff within 2 hours of the posting time" } as const;
+const flagLine = (f: SettleCheck["flags"][number]) => `${f.source === "house" ? "A house tip" : "Another tipster"} ${FLAG_TEXT[f.kind]}: ${formatShortDateTime(f.kickoffTime)} GMT`;
+
+/* tipster tip posted after the match started: void with a strike (through the strike endpoint) */
+async function voidWithStrike(t: Tip) {
+  const d = drafts[t.id];
+  const r = d.strikeReason.trim();
+  if (r.length < 3) { d.error = "Say what was wrong, for example the real kickoff time."; return; }
+  busy.value = true;
+  try {
+    const out = await api.adminTipsters.strike(t.id, r);
+    d.done = "void"; d.error = undefined;
+    toast.success(out.considerSuspending ? `Voided. ${out.strikes} strikes: consider suspending this tipster` : `Voided. Strike ${out.strikes} recorded`);
+  } catch (e) { d.error = apiMessage(e, "Could not void the tip"); } finally { busy.value = false; }
+}
+
+/* correct a tipster tip's odds to the real price (logged with the reason, shown on the tip) */
+async function correctOdds(t: Tip) {
+  const d = drafts[t.id];
+  const odds = Number(d.odds.replace(",", "."));
+  if (!Number.isFinite(odds) || odds < ODDS_MIN || odds > ODDS_MAX) { d.error = `Odds between ${ODDS_MIN.toFixed(2)} and ${ODDS_MAX.toFixed(2)}`; return; }
+  if (d.oddsReason.trim().length < 3) { d.error = "Give the reason, for example the real price and where it was seen."; return; }
+  busy.value = true;
+  try {
+    const out = await api.adminTipsters.correctOdds(t.id, odds, d.oddsReason.trim());
+    t.odds = out.odds as any;
+    d.oddsOpen = false; d.error = undefined;
+    toast.success(`Odds corrected from ${out.previousOdds.toFixed(2)} to ${out.odds.toFixed(2)}`);
+  } catch (e) { d.error = apiMessage(e, "Could not correct the odds"); } finally { busy.value = false; }
 }
 onMounted(load);
 watch(scope, load);
@@ -99,6 +142,8 @@ function rowProblem(t: Tip): string | null {
   if (d.home !== "" && (!/^\d{1,2}$/.test(d.home) || !/^\d{1,2}$/.test(d.away))) return "Scores are whole numbers";
   const r = effective(t);
   if (r && r !== "void" && !started(t)) return "Only Void before kickoff";
+  if (r && isTipster(t) && d.kickoff === "") return "Check the kickoff first: was it after the tip was posted?";
+  if (r && isTipster(t) && d.kickoff === "late") return "Posted after the match started: void it with a strike below";
   return null;
 }
 const batch = computed(() => rows.value.filter((t) => !drafts[t.id]?.done && effective(t) && !rowProblem(t)));
@@ -118,7 +163,7 @@ async function settleAll() {
   const items = list.map((t) => {
     const d = drafts[t.id];
     const s = score(d);
-    return { id: t.id, status: effective(t) as SettleResult, s, notes: d.notes.trim() };
+    return { id: t.id, status: effective(t) as SettleResult, s, notes: d.notes.trim(), confirmed: isTipster(t) && d.kickoff === "ok" };
   });
   const results = new Map<string, { ok: boolean; status?: string; error?: string }>();
   try {
@@ -126,19 +171,19 @@ async function settleAll() {
     const withScore = items.filter((i) => i.s);
     if (withScore.length) {
       try {
-        const r = await api.adminTips.settleBulk(withScore.map((i) => ({ tipId: i.id, homeScore: i.s![0], awayScore: i.s![1], status: i.status, ...(i.notes ? { resultNotes: i.notes } : {}) })));
+        const r = await api.adminTips.settleBulk(withScore.map((i) => ({ tipId: i.id, homeScore: i.s![0], awayScore: i.s![1], status: i.status, ...(i.notes ? { resultNotes: i.notes } : {}), ...(i.confirmed ? { kickoffConfirmed: true } : {}) })));
         for (const x of r.results ?? []) results.set(String(x.tipId), { ok: !!x.ok, status: x.status, error: x.alreadySettled ? "Already settled, probably by another admin" : x.error });
         for (const i of withScore) if (!results.has(i.id)) results.set(i.id, { ok: false, error: "No answer for this row" });
       } catch (e: any) {
         if (![404, 405].includes(e?.response?.status)) throw e;
         for (const i of withScore) {
-          try { await api.adminTips.settleOne(i.id, { status: i.status, homeScore: i.s![0], awayScore: i.s![1], ...(i.notes ? { resultNotes: i.notes } : {}) }); results.set(i.id, { ok: true, status: i.status }); }
+          try { await api.adminTips.settleOne(i.id, { status: i.status, homeScore: i.s![0], awayScore: i.s![1], ...(i.notes ? { resultNotes: i.notes } : {}), ...(i.confirmed ? { kickoffConfirmed: true } : {}) }); results.set(i.id, { ok: true, status: i.status }); }
           catch (err) { results.set(i.id, { ok: false, error: apiMessage(err, "Could not settle") }); }
         }
       }
     }
     for (const i of items.filter((x) => !x.s)) {
-      try { await api.adminTips.settleOne(i.id, { status: i.status, ...(i.notes ? { resultNotes: i.notes } : {}) }); results.set(i.id, { ok: true, status: i.status }); }
+      try { await api.adminTips.settleOne(i.id, { status: i.status, ...(i.notes ? { resultNotes: i.notes } : {}), ...(i.confirmed ? { kickoffConfirmed: true } : {}) }); results.set(i.id, { ok: true, status: i.status }); }
       catch (err) { results.set(i.id, { ok: false, error: apiMessage(err, "Could not settle") }); }
     }
     let ok = 0;
@@ -189,7 +234,10 @@ const label = (r: string) => r.charAt(0).toUpperCase() + r.slice(1);
             <p class="font-semibold leading-snug">{{ t.match }} <UiVipBadge v-if="t.isVip" /><span v-if="t.tipster" class="ml-1 text-xs font-normal text-muted">by @{{ t.tipster.handle }}</span></p>
             <p class="flex flex-wrap gap-x-3 text-xs text-muted"><span>{{ t.league }}</span><span>{{ formatPick(t.pick) }} <span class="tabular-nums">@ {{ Number(t.odds).toFixed(2) }}</span></span><span v-if="t.category" class="hidden sm:inline">{{ formatMarket(t.category) }}</span></p>
             <p class="text-xs" :class="started(t) ? 'font-semibold text-lost' : 'text-muted'">{{ started(t) ? sinceKickoff(t) : `Kicks off ${formatShortDateTime(t.kickoffTime)} GMT, only Void allowed before kickoff` }}</p>
-            <p v-if="t.tipster" class="text-xs text-muted">Kickoff {{ formatShortDateTime(t.kickoffTime) }} GMT · <span class="font-semibold text-fg">Posted {{ formatShortDateTime(t.createdAt) }} GMT</span>. Check it against the real kickoff; void late or wrong-fixture tips with a strike from <NuxtLink to="/admin/tipsters?status=active" class="underline underline-offset-2">Tipsters</NuxtLink>.</p>
+            <p v-if="t.tipster" class="text-xs text-muted">Tipster's kickoff {{ formatShortDateTime(t.kickoffTime) }} GMT · <span class="font-semibold text-fg">Posted {{ formatShortDateTime(t.createdAt) }} GMT</span></p>
+            <ul v-if="t.tipster && checks[t.id]?.flagged" class="mt-1 space-y-0.5 text-xs font-semibold text-warning" :aria-label="`Warnings for ${t.match}`">
+              <li v-for="(f, i) in checks[t.id].flags" :key="i" class="flex items-start gap-1"><UiIcon name="alert" :size="14" class="mt-px shrink-0" />{{ flagLine(f) }}</li>
+            </ul>
           </div>
           <template v-if="drafts[t.id].done">
             <p class="mt-2 flex items-center gap-2 font-semibold [grid-area:ctrl] sm:mt-0 sm:self-center" role="status"><UiIcon name="circleCheck" :size="18" class="text-won" />Settled as {{ label(drafts[t.id].done!) }}<span v-if="score(drafts[t.id])" class="tabular-nums text-muted">{{ drafts[t.id].home }}–{{ drafts[t.id].away }}</span></p>
@@ -221,6 +269,28 @@ const label = (r: string) => r.charAt(0).toUpperCase() + r.slice(1);
             </div>
           </template>
           <div class="[grid-area:more]">
+            <fieldset v-if="isTipster(t) && !drafts[t.id].done" class="mt-2">
+              <legend class="text-xs font-semibold">Kickoff check<span class="text-lost" aria-hidden="true"> *</span></legend>
+              <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <label class="inline-flex min-h-tap items-center gap-2"><input v-model="drafts[t.id].kickoff" type="radio" value="ok" :name="`ko-${t.id}`" class="h-4 w-4 accent-primary" />Real kickoff was after posting</label>
+                <label class="inline-flex min-h-tap items-center gap-2"><input v-model="drafts[t.id].kickoff" type="radio" value="late" :name="`ko-${t.id}`" class="h-4 w-4 accent-primary" />Posted after the match started</label>
+              </div>
+              <div v-if="drafts[t.id].kickoff === 'late'" class="mt-2 max-w-xl space-y-2">
+                <label :for="`sr-${t.id}`" class="label">What was wrong<span class="text-lost" aria-hidden="true"> *</span></label>
+                <textarea :id="`sr-${t.id}`" v-model="drafts[t.id].strikeReason" rows="2" :maxlength="REASON_MAX" class="input input-sm" :aria-describedby="`srh-${t.id}`" />
+                <p :id="`srh-${t.id}`" class="text-xs text-muted">For example: real kickoff 15:00, posted 15:20. The tip becomes void and the tipster gets a strike.</p>
+                <UiButton size="sm" variant="danger" :loading="busy" @click="voidWithStrike(t)">Void and add strike</UiButton>
+              </div>
+            </fieldset>
+            <div v-if="isTipster(t) && !drafts[t.id].done" class="mt-1">
+              <button v-if="!drafts[t.id].oddsOpen" type="button" class="inline-flex min-h-tap items-center gap-1 text-xs font-semibold text-primary underline-offset-2 hover:underline" @click="drafts[t.id].oddsOpen = true; drafts[t.id].odds = Number(t.odds).toFixed(2)"><UiIcon name="scale" :size="14" />Correct the odds</button>
+              <div v-else class="mt-1 grid max-w-xl gap-2 sm:grid-cols-[7rem_minmax(0,1fr)]">
+                <div><label :for="`od-${t.id}`" class="label">Real odds</label><input :id="`od-${t.id}`" v-model="drafts[t.id].odds" inputmode="decimal" autocomplete="off" class="input input-sm tabular-nums" /></div>
+                <div><label :for="`odr-${t.id}`" class="label">Reason</label><input :id="`odr-${t.id}`" v-model="drafts[t.id].oddsReason" :maxlength="REASON_MAX" autocomplete="off" class="input input-sm" placeholder="Best price at posting time" /></div>
+                <p class="text-xs text-muted sm:col-span-2">The tip shows "Odds corrected by admin" and the record uses the new odds. The change and reason are logged.</p>
+                <div class="flex gap-2 sm:col-span-2"><UiButton size="sm" :loading="busy" @click="correctOdds(t)">Save odds</UiButton><UiButton size="sm" variant="ghost" @click="drafts[t.id].oddsOpen = false">Cancel</UiButton></div>
+              </div>
+            </div>
             <p v-if="rowProblem(t)" class="mt-1.5 text-xs text-lost">{{ rowProblem(t) }}</p>
             <p v-if="drafts[t.id].error" class="mt-1.5 flex items-center gap-1.5 text-sm text-lost" role="alert"><UiIcon name="circleAlert" :size="16" />{{ drafts[t.id].error }}</p>
             <div v-if="drafts[t.id].open && !drafts[t.id].done" :id="`nb-${t.id}`" class="mt-2 max-w-xl pb-1">

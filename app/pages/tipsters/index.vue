@@ -2,12 +2,12 @@
 import type { TipsterSort } from "~/types/tipsters";
 import { SORT_OPTIONS } from "~/utils/tipsters";
 import { pageParam } from "~/utils/hubs";
-// Public tipster table: server-rendered (cached 60 s like /tips). Ranked tipsters (10+ settled tips) first, sorted by
-// profit (default), win rate or number of tips; tipsters with fewer settled tips follow as "New".
+// Public tipster table: server-rendered (cached 60 s like /tips). Ranked tipsters (20+ settled tips) first, sorted by
+// win rate (default), profit or number of tips; tipsters with fewer settled tips follow as "Not ranked yet".
 const route = useRoute();
 const api = useApiServices();
 const LIMIT = 20;
-const sort = computed<TipsterSort>(() => (SORT_OPTIONS.some((o) => o.value === route.query.sort) ? (route.query.sort as TipsterSort) : "profit"));
+const sort = computed<TipsterSort>(() => (SORT_OPTIONS.some((o) => o.value === route.query.sort) ? (route.query.sort as TipsterSort) : "winRate"));
 const page = computed(() => pageParam(route.query.page));
 
 useSeoMeta({
@@ -25,8 +25,8 @@ const { data, error, refresh, pending } = await useAsyncData(
 const items = computed(() => data.value?.data ?? []);
 const totalPages = computed(() => data.value?.meta.totalPages ?? 1);
 if (page.value > 1 && data.value && page.value > Math.max(1, totalPages.value)) throw createError({ statusCode: 404, statusMessage: "Page not found", fatal: true });
-const sortTo = (s: TipsterSort) => ({ path: "/tipsters", query: s === "profit" ? {} : { sort: s } });
-const pageTo = (p: number) => ({ path: "/tipsters", query: { ...(sort.value === "profit" ? {} : { sort: sort.value }), ...(p > 1 ? { page: String(p) } : {}) } });
+const sortTo = (s: TipsterSort) => ({ path: "/tipsters", query: s === "winRate" ? {} : { sort: s } });
+const pageTo = (p: number) => ({ path: "/tipsters", query: { ...(sort.value === "winRate" ? {} : { sort: sort.value }), ...(p > 1 ? { page: String(p) } : {}) } });
 </script>
 
 <template>
@@ -61,7 +61,7 @@ const pageTo = (p: number) => ({ path: "/tipsters", query: { ...(sort.value === 
 
       <section class="mt-10 max-w-[65ch]" aria-labelledby="how-h">
         <h2 id="how-h" class="font-display text-xl">How the record is counted</h2>
-        <p class="mt-2 text-sm text-muted">Profit assumes the same stake of 1 unit on every tip: a win adds the odds minus 1, a loss takes away 1, a void (for example a postponed match) counts as nothing. Win rate counts won and lost tips only. Tips lock 5 minutes before kickoff and cannot be changed or deleted afterwards. Tipsters need 10 settled tips before they are ranked. Odds as entered by the tipster, from 1.10 to 10.00; the posting time is shown under every tip.</p>
+        <p class="mt-2 text-sm text-muted">Profit assumes the same stake of 1 unit on every tip: a win adds the odds minus 1, a loss takes away 1, a void (for example a postponed match) counts as nothing. Win rate counts won and lost tips only. Tipsters need 20 won or lost tips before they are ranked. Each tipster posts one tip per match; the pick and odds are fixed once posted, and a tip can be withdrawn only within 10 minutes of posting (profiles show how many). Odds as entered by the tipster, from 1.10 to 10.00, unless corrected by Success Secrets Bet to the real price. The posting time is shown under every tip.</p>
         <p class="mt-2 text-sm text-muted">Tipsters' tips are their own opinions, not Success Secrets Bet's. Past results do not predict future results. 18+ only: bet only what you can afford to lose.</p>
       </section>
     </div>

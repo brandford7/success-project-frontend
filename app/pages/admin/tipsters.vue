@@ -60,7 +60,7 @@ const awaiting = computed(() => rows.value.reduce((n, r) => n + (r.awaitingResul
             <p class="truncate text-xs text-muted">{{ r.email || "No email" }}<template v-if="r.leagues.length"> · {{ r.leagues.join(", ") }}</template></p>
             <p v-if="tab === 'rejected' && r.rejectionReason" class="truncate text-xs">Rejected: {{ r.rejectionReason }}</p>
             <p v-if="tab === 'suspended' && r.suspendedReason" class="truncate text-xs">Suspended: {{ r.suspendedReason }}</p>
-            <p v-if="r.pendingDisplayName" class="truncate text-xs font-semibold">Name change waiting: {{ r.pendingDisplayName }}</p>
+            <p v-if="r.pendingDisplayName !== null || r.pendingBio !== null || r.pendingLeagues !== null" class="truncate text-xs font-semibold">Profile changes waiting: {{ [r.pendingDisplayName !== null ? `name "${r.pendingDisplayName}"` : "", r.pendingBio !== null ? "about" : "", r.pendingLeagues !== null ? "leagues" : ""].filter(Boolean).join(", ") }}</p>
             <p v-if="r.strikes" class="text-xs" :class="r.strikes >= 3 ? 'font-semibold text-lost' : ''">{{ r.strikes }} {{ r.strikes === 1 ? "strike" : "strikes" }}<template v-if="r.strikes >= 3">: consider suspending</template></p>
           </div>
           <p class="text-xs text-muted">{{ tab === "pending" ? `Applied ${formatDate(r.appliedAt)}` : `${r.tipCount} ${r.tipCount === 1 ? "tip" : "tips"}` }}<template v-if="r.awaitingResult"> · <span class="font-semibold text-warning">{{ r.awaitingResult }} awaiting result</span></template></p>
