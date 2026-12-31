@@ -19,6 +19,10 @@ const { data: rec, error: recError, refresh: recRefresh } = await useAsyncData("
   const [all, last30] = await Promise.all([hub.record(), hub.record({}, 30, now)]);
   return { all, last30 };
 });
+// profit at a flat 1-unit stake, free and VIP (totals only, never VIP picks): GET /tips/statistics
+const api = useApiServices();
+const { data: stats, error: statsError, refresh: statsRefresh } = await useAsyncData("hub-results-profit", () => api.tips.stats());
+const profit = computed(() => stats.value?.profit ?? null);
 const { data: list, error: listError, refresh: listRefresh, pending } = await useAsyncData(
   () => `hub-results-list-${page.value}`,
   () => hub.list({ view: "results", page: page.value, limit: LIMIT }),
@@ -58,6 +62,16 @@ watch(page, () => { if (import.meta.client) document.getElementById("results-lis
           </div>
         </section>
 
+        <section aria-labelledby="profit-h">
+          <h2 id="profit-h" class="font-display text-xl">Profit and odds</h2>
+          <p class="mt-1 max-w-2xl text-sm text-muted">Every settled tip, free and VIP, as if 1 unit was staked on each: a win returns the odds minus the stake, a loss costs 1 unit, a void returns the stake. Win rate and ROI (profit per unit staked) are shown from 30 settled tips.</p>
+          <div class="mt-3">
+            <p v-if="statsError && !stats" class="text-sm text-muted">Profit figures could not load. <button type="button" class="font-semibold text-primary underline" @click="statsRefresh()">Try again</button></p>
+            <HubsProfitRecord v-else-if="profit" :stats="profit" />
+          </div>
+          <p class="mt-3 flex max-w-2xl items-start gap-2 text-sm text-muted"><UiIcon name="info" :size="16" class="mt-0.5" />Profit is in units at a flat 1-unit stake, using the odds shown when each tip was posted. Past results don't guarantee future results.</p>
+        </section>
+
         <section v-if="leagueRows.length" aria-labelledby="by-league-h">
           <h2 id="by-league-h" class="font-display text-xl">By league</h2>
           <HubsRecordTable class="mt-3" caption="Record by league, all time" caption-hidden first="League" :rows="leagueRows" />
@@ -89,7 +103,7 @@ watch(page, () => { if (import.meta.client) document.getElementById("results-lis
           <NuxtLink to="/tips/today" class="flex min-h-tap items-center justify-between rounded-lg px-1 font-semibold hover:bg-surface2"><span class="flex items-center gap-2"><UiIcon name="calendarDays" :size="18" />Today's predictions</span><UiIcon name="chevronRight" :size="16" class="text-muted" /></NuxtLink>
           <NuxtLink to="/tips/leagues" class="flex min-h-tap items-center justify-between rounded-lg px-1 font-semibold hover:bg-surface2"><span class="flex items-center gap-2"><UiIcon name="trophy" :size="18" />Predictions by league</span><UiIcon name="chevronRight" :size="16" class="text-muted" /></NuxtLink>
         </div>
-        <p class="text-sm text-muted">VIP results are shown to members on the VIP page. Tips are opinions and can lose. 18+ only.</p>
+        <p class="text-sm text-muted">VIP tips count in the profit totals above; the VIP picks themselves are shown to members. Tips are opinions and can lose. 18+ only.</p>
       </aside>
     </section>
   </article>

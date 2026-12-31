@@ -118,7 +118,9 @@ describe("page meta", () => {
       expect(src, p).toMatch(/hubBreadcrumbLd\(/);
       expect((src.match(/<HubsHeader /g) ?? []).length, p).toBe(1);
       expect(src, p).not.toMatch(/<h1/);
-      expect(src, p).not.toMatch(BANNED);
+      // the owner's results disclaimer is a denial, not a promise ("Past results don't guarantee future results."),
+      // so that one exact sentence is the only exception; any other use of these words still fails
+      expect(src.replace("Past results don't guarantee future results.", ""), p).not.toMatch(BANNED);
     }
     const league = readFileSync(fileURLToPath(new URL("../app/pages/tips/league/[slug].vue", import.meta.url)), "utf8");
     expect(league).toMatch(/statusCode: 404/);

@@ -102,4 +102,44 @@ export interface TipStatistics {
   voided: number;
   settled: number;
   winRate: number;
+  /** Flat 1-unit stake profit from settled, published house tips (absent on an older API). */
+  profit?: ProfitStats;
+}
+
+export type FormResult = "won" | "lost" | "void";
+
+/** settled = won + lost; tips = settled + void. Profit in units, ROI and win rate in %, all 2 dp. */
+export interface ProfitSummary {
+  tips: number;
+  won: number;
+  lost: number;
+  void: number;
+  settled: number;
+  winRate: number;
+  profit: number;
+  roi: number;
+  avgOdds: number;
+  /** newest first, up to 10 */
+  form: FormResult[];
+}
+
+export interface ProfitMonth {
+  /** YYYY-MM (UTC) */
+  month: string;
+  tips: number;
+  won: number;
+  lost: number;
+  void: number;
+  settled: number;
+  winRate: number;
+  profit: number;
+  roi: number;
+}
+
+export interface ProfitStats {
+  overall: ProfitSummary;
+  free: ProfitSummary;
+  vip: ProfitSummary;
+  /** newest first */
+  months: ProfitMonth[];
 }
