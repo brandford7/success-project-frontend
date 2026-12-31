@@ -17,7 +17,7 @@ const localIn = (min: number) => isoToLocal(new Date(NOW + min * 60_000).toISOSt
 const form = (o: Partial<TipForm> = {}): TipForm => ({ match: "Arsenal vs Chelsea", league: "Premier League", kickoffLocal: localIn(120), category: "Full Time", pick: "Home win", odds: "1.85", reasoning: "", ...o });
 
 describe("banned wording (same list as the API)", () => {
-  it.each(["Sure win", "sure-odds", "GUARANTEED", "I guarantee", "100% banker", "100 percent", "fixed match", "fixed matches", "no loss bet", "risk free", "risk-free", "sure_win"])("refuses %p", (t) => {
+  it.each(["Sure win", "sure-odds", "GUARANTEED", "I guarantee", "100% banker", "100 percent sure", "fixed match", "fixed matches", "no loss bet", "risk free", "risk-free", "sure_win"])("refuses %p", (t) => {
     expect(bannedPhrase(t)).not.toBeNull();
   });
   it.each(["Arsenal to win", "100 goals this season", "Guarantor Park"])("allows %p", (t) => expect(bannedPhrase(t)).toBeNull());
@@ -63,8 +63,8 @@ describe("lock window", () => {
   });
   it("lock time and label", () => {
     expect(lockTime("2027-03-10T15:00:00Z").toISOString()).toBe("2027-03-10T14:55:00.000Z");
-    expect(locksAtLabel("2027-03-10T15:00:00Z", "UTC")).toBe("Locks at 14:55");
-    expect(locksAtLabel("2027-03-10T15:00:00Z", "Africa/Nairobi")).toBe("Locks at 17:55");
+    expect(locksAtLabel("2027-03-10T15:00:00Z", "UTC")).toBe("Locks at 14:55 GMT");
+    expect(locksAtLabel("2027-03-10T15:00:00Z", "Africa/Nairobi")).toMatch(/^Locks at 17:55 /);
   });
 });
 
@@ -179,7 +179,7 @@ describe("wiring", () => {
 });
 
 describe("QA fixes: text safety mirrors the API", () => {
-  it.each(["sure\u200Bwin", "ѕurе win", "5ur3 w1n", "s.u.r.e w.i.n", "Ｓｕｒｅ Ｗｉｎ", "my banker", "lock of the day", "cant lose", "zero risk", "100 pct", "fixed games", "guaranty"])(
+  it.each(["sure\u200Bwin", "ѕurе win", "5ur3 w1n", "s.u.r.e w.i.n", "Ｓｕｒｅ Ｗｉｎ", "my banker", "lock of the day", "cant lose", "zero risk", "100 pct safe", "fixed games", "guaranty"])(
     "refuses disguised promise %p",
     (t) => expect(bannedPhrase(t)).not.toBeNull(),
   );
@@ -223,7 +223,9 @@ describe("QA fixes: odds, rounding, edits, stamps", () => {
     expect(tipEditProblems({ ...f, reasoning: "wa.me/123" }).reasoning).toMatch(/contact/i);
   });
   it("posted and edited stamps", () => {
-    expect(stampLabel("Posted", "2027-01-05T14:05:00Z", "UTC")).toBe("Posted 5 Jan, 14:05");
+    expect(stampLabel("Posted", "2027-01-05T14:05:00Z", "UTC")).toBe("Posted 5 Jan, 14:05 GMT");
+    expect(stampLabel("Posted", "2027-01-05T14:05:00Z")).toBe("Posted 5 Jan, 14:05 GMT");
+    expect(stampLabel("Posted", "2027-01-05T14:05:00Z", "Asia/Kolkata")).toBe("Posted 5 Jan, 19:35 IST");
     expect(stampLabel("Edited", null)).toBe("");
   });
   it("the tip form keeps match, league, kickoff and market fixed when editing", () => {

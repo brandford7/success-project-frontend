@@ -41,6 +41,7 @@ const map: Record<string, string> = {
   edit: "lucide:pencil",
   trash: "lucide:trash-2",
   eye: "lucide:eye",
+  eyeOff: "lucide:eye-off",
   search: "lucide:search",
   clock3: "lucide:clock-3",
   radio: "lucide:radio",

@@ -83,6 +83,7 @@ export default defineNuxtConfig({
         "lucide:pencil",
         "lucide:trash-2",
         "lucide:eye",
+        "lucide:eye-off",
         "lucide:search",
         "lucide:loader-circle",
         "lucide:clock-3",

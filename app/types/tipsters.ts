@@ -48,6 +48,8 @@ export interface TipsterTip {
   editedAt: string | null;
   /** When an admin set the odds to the real price, or null. */
   oddsCorrectedAt: string | null;
+  /** An admin hid the reasoning: reasoning is null and old reasoning text is left out of the log. */
+  reasoningHidden?: boolean;
   /** Every change after posting, oldest first. */
   edits: TipEditEntry[];
 }
@@ -67,6 +69,8 @@ export interface OwnTipsterTip extends TipsterTip {
   withdrawableUntil: string;
   /** Admin view only: when the tipster withdrew it. */
   withdrawnAt?: string | null;
+  /** Admin drawer only: the reasoning an admin hid. */
+  hiddenReasoning?: string | null;
 }
 
 export interface TipsterListItem {

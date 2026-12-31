@@ -1,5 +1,6 @@
 import type { FormLetter, TipEditEntry, TipsterStats, TipsterTipInput } from "~/types/tipsters";
-import { bannedMessage, bannedPhrase, brandProblem, contactProblem, displayNameStaffProblem, handleReserved, visibleAlnum, zalgoProblem } from "./tipster-text";
+import { bannedMessage, bannedPhrase, brandProblem, contactProblem, displayNameStaffProblem, handleReserved, lengthProblem, normalizeText, TEXT_HARD_MAX, visibleAlnum, zalgoProblem } from "./tipster-text";
+import { formatDay, formatKickoffTime, zoneLabel } from "./format";
 
 /**
  * Tipster marketplace rules on the client, mirroring the API (backend src/tipsters/tipster-rules.ts and
@@ -58,6 +59,12 @@ export function displayNameProblem(name: string): string | null {
 
 /** Free text (bio, leagues, reasoning, match, league): stacked marks, promises, contact details, the site name. */
 export function textProblem(...texts: Array<string | null | undefined>): string | null {
+  for (const t of texts) {
+    if (!t) continue;
+    if (t.length > TEXT_HARD_MAX) return `${TEXT_HARD_MAX} characters at most`;
+    const n = normalizeText(t).length;
+    if (n > TEXT_HARD_MAX || n > 2 * t.length) return "Too long once special characters are counted as the letters they stand for. Use plain letters";
+  }
   const z = zalgoProblem(...texts);
   if (z) return z;
   const b = bannedPhrase(...texts);
@@ -97,10 +104,16 @@ export function addLeague(list: string[], name: string): string[] {
 export const lockTime = (kickoff: string | Date) => new Date(new Date(kickoff).getTime() - LOCK_BEFORE_KICKOFF_MS);
 export const isLocked = (kickoff: string | Date, now = Date.now()) => new Date(kickoff).getTime() - now <= LOCK_BEFORE_KICKOFF_MS;
 
-/** "Locks at 14:55" in the viewer's zone (or a given IANA zone). */
+/** "Locks at 14:55 GMT": GMT when tz is undefined (server render and hydration), else in that IANA zone. */
 export function locksAtLabel(kickoff: string | Date, tz?: string): string {
-  const t = lockTime(kickoff).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, ...(tz ? { timeZone: tz } : {}) });
-  return `Locks at ${t}`;
+  const d = lockTime(kickoff);
+  return `Locks at ${formatKickoffTime(d, tz)} ${zoneLabel(d, tz)}`;
+}
+
+/** "14:55 GMT" (GMT when tz is undefined), as the kickoff times on the site. */
+export function timeLabel(v: string | Date, tz?: string): string {
+  const d = new Date(v);
+  return `${formatKickoffTime(d, tz)} ${zoneLabel(d, tz)}`;
 }
 
 /* ---------- tip form ---------- */
@@ -151,7 +164,9 @@ export function tipFormProblems(f: TipForm, now = Date.now()): Partial<Record<ke
   else if (Math.abs(odds * 100 - Math.round(odds * 100)) > 1e-6) p.odds = "2 decimal places at most";
   else if (odds < ODDS_MIN || odds > ODDS_MAX) p.odds = `Between ${ODDS_MIN.toFixed(2)} and ${ODDS_MAX.toFixed(2)}`;
   if (f.reasoning.trim().length > REASONING_MAX) p.reasoning = `${REASONING_MAX} characters at most`;
-  else { const tp = textProblem(f.reasoning); if (tp) p.reasoning = tp; }
+  else { const tp = textProblem(f.reasoning) ?? lengthProblem(f.reasoning.trim(), REASONING_MAX, "Reasoning"); if (tp) p.reasoning = tp; }
+  // the API reads match, league and reasoning together for contact details split across them
+  if (!p.match && !p.league && !p.reasoning) { const tp = contactProblem(f.match, f.league, f.reasoning); if (tp) p.reasoning = tp; }
   return p;
 }
 
@@ -183,6 +198,7 @@ const shortValue = (v: unknown) => {
 };
 /** One edit-log line: "Odds changed by admin: 2.50 to 1.85". */
 export function editLine(e: TipEditEntry): { label: string; from: string; to: string } {
+  if (e.field === "reasoningHidden") return { label: "Reasoning hidden by admin", from: "", to: "" };
   const who = e.by === "admin" ? "by admin" : "by the tipster";
   return { label: `${FIELD_LABEL[e.field] ?? e.field} changed ${who}`, from: shortValue(e.from), to: shortValue(e.to) };
 }
@@ -219,13 +235,16 @@ export const formatPct = (n: number | null, signed = false) =>
   n === null ? "\u2013" : `${signed && n > 0 ? "+" : n < 0 ? "\u2212" : ""}${roundTo(Math.abs(n), 1).toFixed(1)}%`;
 export const formatOdds = (n: number | null) => (n === null ? "\u2013" : roundTo(n, 2).toFixed(2));
 
-/** "Posted 30 Dec, 14:05" / "Edited ..." in the viewer's zone. */
+/**
+ * "Posted 30 Dec, 14:05 GMT" / "Edited ...": GMT when tz is undefined (the server render and hydration, so both
+ * match), then the viewer's zone with its label, like the kickoff times on the house tips pages.
+ */
 export function stampLabel(prefix: "Posted" | "Edited", iso: string | null | undefined, tz?: string): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const s = d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, ...(tz ? { timeZone: tz } : {}) });
-  return `${prefix} ${s}`;
+  const day = formatDay(d, tz).replace(/^\S+ /, "");
+  return `${prefix} ${day}, ${formatKickoffTime(d, tz)} ${zoneLabel(d, tz)}`;
 }
 
 /** API form (newest first, W/L/V) -> FormStrip results (newest on the right). */

@@ -55,6 +55,8 @@ export function useApiServices() {
       settleChecks: (ids: string[]) => $api.post<{ data: SettleCheck[] }>("/admin/tipsters/tips/checks", { ids }).then((r) => r.data.data),
       /** Set a tipster tip to the real odds (logged with the reason, shown on the tip). */
       correctOdds: (tipId: string, odds: number, reason: string) => $api.post<OddsCorrection>(`/admin/tipsters/tips/${tipId}/odds`, { odds, reason }).then((r) => r.data),
+      /** Hide a tipster tip's reasoning (logged; the public sees "Reasoning hidden by admin"). */
+      hideReasoning: (tipId: string, reason: string) => $api.post<{ tipId: string; reasoningHiddenAt: string }>(`/admin/tipsters/tips/${tipId}/hide-reasoning`, { reason }).then((r) => r.data),
       /** Void a tipster tip as posted after kick-off / wrong fixture, with a strike on the tipster. */
       strike: (tipId: string, reason: string) => $api.post<StrikeResult>(`/admin/tipsters/tips/${tipId}/strike`, { reason }).then((r) => r.data),
     },

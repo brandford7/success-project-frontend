@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toast } from "@hoppscotch/vue-sonner";
 import type { MyTipster, OwnTipsterTip, Paged, TipsterTipEditInput, TipsterTipInput } from "~/types/tipsters";
-import { BIO_MAX, applicationProblems, asFixtureTip, canWithdraw, isLocked, locksAtLabel, stampLabel, withdrawableUntil } from "~/utils/tipsters";
+import { BIO_MAX, applicationProblems, asFixtureTip, canWithdraw, isLocked, locksAtLabel, stampLabel, timeLabel, withdrawableUntil } from "~/utils/tipsters";
 // Tipster dashboard (active tipsters): post a tip, edit its reasoning until it locks 5 minutes before kickoff,
 // withdraw it within 10 minutes of posting, see settled tips and the record. Results are set by Success Secrets Bet, never here.
 definePageMeta({ middleware: "auth" });
@@ -37,7 +37,7 @@ onBeforeUnmount(() => clearInterval(timer));
 const tz = useViewerTimeZone();
 const lockedNow = (t: OwnTipsterTip) => t.status !== "pending" || isLocked(t.kickoffTime, now.value);
 const withdrawOpen = (t: OwnTipsterTip) => canWithdraw(t, now.value);
-const hhmm = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, ...(tz.value ? { timeZone: tz.value } : {}) });
+const hhmm = (d: Date) => timeLabel(d, tz.value);
 
 /* profile: a new display name or bio waits for admin review (the profile keeps the old one until then) */
 const profileOpen = ref(false);

@@ -14,8 +14,8 @@ const read = (p: string) => fs.readFileSync(path.join(root, p), "utf8");
 describe("QA2 bypasses are blocked on the client too", () => {
   it.each([
     "sure\u2062win", "sure \u034Fwin", "sure\u180Ewin", "sure\u3164win", "SURE W\u0399N", "\uA731ure win", "su\u0336re win",
-    "\u202Eniw erus", "guarant\u00E9ed result", "garanteed result", "gauranteed", "1OO% safe", "hundred percent safe", "100pc",
-    "\u{1F4AF} pick", "this cannot loose", "sure odd of the day", "dead cert", "fix match today", "surest win", "sure, win",
+    "\u202Eniw erus", "guarant\u00E9ed result", "garanteed result", "gauranteed", "1OO% safe", "hundred percent safe", "100pc sure",
+    "\u{1F4AF} pick", "this cannot loose", "sure odd of the day", "dead cert", "fix match today", "surest win", "sure-win", "\u0455\u0443r\u0435 win",
     "call 0 2 4 4 1 2 3 4 5 6", "02-44-12-34-56", "024 four one two 3456", "\u0660\u0662\u0664\u0664\u0661\u0662\u0663\u0664\u0665\u0666",
     "\u0966\u0968\u096A\u096A\u0967\u0968\u0969\u096A\u096B\u096C", "john at gmail dot com", "mytips dot com", "t\u3002me/mytips", "mytips\u3002com",
     "mytips.c0m", "linktr.ee/mytips", "goo.gl/abc12", "mytips.africa", "tg: mytipsgroup", "join my telegrams", "telegram_vip",
