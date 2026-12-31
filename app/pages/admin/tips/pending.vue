@@ -295,7 +295,7 @@ const label = (r: string) => r.charAt(0).toUpperCase() + r.slice(1);
             <div v-if="drafts[t.id].open && !drafts[t.id].done" :id="`nb-${t.id}`" class="mt-2 max-w-xl pb-1">
               <label :for="`n-${t.id}`" class="label">Result note (optional)</label>
               <textarea :id="`n-${t.id}`" v-model="drafts[t.id].notes" rows="2" class="input input-sm" />
-              <p v-if="t.reasoning" class="mt-2 text-xs text-muted">Reasoning: {{ t.reasoning }}</p>
+              <p v-if="t.reasoning" class="mt-2 break-words text-xs text-muted"><template v-if="t.reasoningHiddenAt"><span class="font-semibold text-fg">Hidden text (admins only):</span> </template><template v-else>Reasoning: </template>{{ t.reasoning }}</p>
             </div>
           </div>
         </li>

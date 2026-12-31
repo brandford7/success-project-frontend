@@ -9,8 +9,8 @@ const at = "2027-01-10T15:00:00Z";
 
 describe("same-kickoff warnings (H1)", () => {
   it("reads N tips at the same kickoff: check for hedging", () => {
-    expect(sameKickoffLine(3)).toBe("3 tips at the same kickoff: check for hedging");
-    expect(settleFlagLine({ kind: "same-kickoff", source: "own", kickoffTime: at, count: 3 })).toMatch(/^3 tips at the same kickoff: check for hedging \(.+ GMT\)$/);
+    expect(sameKickoffLine(3)).toBe("3 tips at the same kickoff (within 15 minutes): check for hedging");
+    expect(settleFlagLine({ kind: "same-kickoff", source: "own", kickoffTime: at, count: 3 })).toMatch(/^3 tips at the same kickoff \(within 15 minutes\): check for hedging \(.+ GMT\)$/);
   });
   it("keeps the other flag lines and names the tipster's own tips", () => {
     expect(settleFlagLine({ kind: "kickoff-differs", source: "house", kickoffTime: at })).toMatch(/^A house tip has this match with a different kickoff: .+ GMT$/);

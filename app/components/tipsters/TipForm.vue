@@ -31,7 +31,7 @@ watch(() => form.category, () => { if (!market.value.picks.includes(form.pick)) 
 const pickLabel = (p: string) => p.replace(/^Both teams to score: /, "");
 const zone = computed(() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ""; } });
 const iso = computed(() => localToIso(form.kickoffLocal));
-const kickoffHint = computed(() => `Your local time${zone.value ? ` (${zone.value})` : ""}.${iso.value && !problems.value.kickoffLocal ? ` ${locksAtLabel(iso.value, zone.value || undefined)}.` : " Tips lock 5 minutes before kickoff."}`);
+const kickoffHint = computed(() => `Your local time${zone.value ? ` (${zone.value})` : ""}, on a 5-minute mark such as 17:00 or 17:05.${iso.value && !problems.value.kickoffLocal ? ` ${locksAtLabel(iso.value, zone.value || undefined)}.` : " Tips lock 5 minutes before kickoff."}`);
 // the earliest and latest allowed values for the picker (local)
 const minLocal = computed(() => isoToLocal(new Date(now.value + 6 * 60_000).toISOString()));
 const maxLocal = computed(() => isoToLocal(new Date(now.value + 14 * 86_400_000).toISOString()));

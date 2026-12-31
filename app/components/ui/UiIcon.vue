@@ -20,6 +20,7 @@ const map: Record<string, string> = {
   moon: "lucide:moon",
   chevronRight: "lucide:chevron-right",
   chevronDown: "lucide:chevron-down",
+  chevronUp: "lucide:chevron-up",
   shield: "lucide:shield",
   target: "lucide:target",
   logout: "lucide:log-out",

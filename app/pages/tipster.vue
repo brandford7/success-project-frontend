@@ -71,6 +71,8 @@ async function saveProfile() {
 const postBusy = ref(false);
 const postError = ref("");
 const postForm = ref<{ reset: () => void } | null>(null);
+/** phones: the post form starts collapsed to one row so the record and open tips stay in view (always open from lg up) */
+const postOpen = ref(false);
 const announce = ref("");
 async function post(body: TipsterTipInput) {
   postBusy.value = true; postError.value = "";
@@ -155,12 +157,39 @@ const totalPages = computed(() => settled.value?.meta.totalPages ?? 1);
       <p v-if="me.profile.pendingDisplayName" class="mt-3 flex items-start gap-2 text-sm" role="status"><UiIcon name="clock" :size="16" class="mt-0.5 shrink-0 text-muted" /><span>Your new name <span class="font-semibold">{{ me.profile.pendingDisplayName }}</span> is waiting for review. Your profile shows {{ me.profile.displayName }} until it is approved.</span></p>
       <p v-if="me.profile.pendingBio !== null || me.profile.pendingLeagues" class="mt-2 flex items-start gap-2 text-sm" role="status"><UiIcon name="clock" :size="16" class="mt-0.5 shrink-0 text-muted" /><span>Your profile changes ({{ [me.profile.pendingBio !== null ? "about you" : "", me.profile.pendingLeagues ? "leagues" : ""].filter(Boolean).join(" and ") }}) are waiting for review. Your profile shows the old text until they are approved.</span></p>
 
+      <section class="mt-6 border-b border-line pb-6 lg:border-0 lg:pb-0" aria-labelledby="post-h">
+        <h2 id="post-h" class="sr-only lg:not-sr-only lg:font-display lg:text-xl">Post a tip</h2>
+        <button type="button" class="btn btn-primary w-full justify-between lg:hidden" :aria-expanded="postOpen" aria-controls="post-panel" @click="postOpen = !postOpen">
+          <span class="inline-flex items-center gap-2"><UiIcon name="plus" :size="18" />Post a tip</span>
+          <span class="inline-flex items-center gap-2 text-sm font-normal opacity-90">{{ left }} left today<UiIcon :name="postOpen ? 'chevronUp' : 'chevronDown'" :size="18" /></span>
+        </button>
+        <div id="post-panel" class="mt-3 gap-10 lg:grid lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]" :class="postOpen ? '' : 'hidden lg:grid'">
+          <div class="min-w-0">
+            <p v-if="!left" class="text-sm text-lost" role="status">You have posted {{ me.dailyCap }} tips today. You can post again after 00:00 GMT.</p>
+            <TipstersTipForm v-else ref="postForm" id-prefix="post" submit-label="Post tip" :busy="postBusy" :server-error="postError" @submit="post" />
+          </div>
+          <div class="mt-4 min-w-0 text-sm lg:mt-0">
+            <p class="font-semibold">Before you post</p>
+            <ul class="mt-1 space-y-1 text-muted">
+              <li>At least 5 minutes before kickoff, kickoff on a 5-minute mark.</li>
+              <li>One tip per match, and one per team within 36 hours.</li>
+              <li>Match, pick and odds are fixed once posted. You can withdraw within 10 minutes.</li>
+              <li>No promises of a result, links or contact details.</li>
+            </ul>
+            <details class="mt-2">
+              <summary class="inline-flex min-h-tap cursor-pointer items-center font-semibold text-primary underline-offset-2 hover:underline">All tipster rules</summary>
+              <TipstersRules class="mt-2" :heading-level="3" hide-heading />
+            </details>
+          </div>
+        </div>
+      </section>
+
       <section v-if="me.stats" class="mt-6" aria-labelledby="my-record-h">
         <h2 id="my-record-h" class="font-display text-xl">Your record</h2>
         <TipstersFigures class="mt-2" :stats="me.stats" />
       </section>
 
-      <div class="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div class="mt-8">
         <div class="min-w-0 space-y-8">
           <section aria-labelledby="open-h">
             <h2 id="open-h" class="font-display text-xl">Your open tips</h2>
@@ -196,14 +225,6 @@ const totalPages = computed(() => settled.value?.meta.totalPages ?? 1);
           </section>
         </div>
 
-        <aside class="space-y-8 lg:sticky lg:top-20 lg:self-start">
-          <section aria-labelledby="post-h">
-            <h2 id="post-h" class="font-display text-xl">Post a tip</h2>
-            <p v-if="!left" class="mt-2 text-sm text-lost" role="status">You have posted {{ me.dailyCap }} tips today. You can post again after 00:00 GMT.</p>
-            <TipstersTipForm v-else ref="postForm" class="mt-3" id-prefix="post" submit-label="Post tip" :busy="postBusy" :server-error="postError" @submit="post" />
-          </section>
-          <TipstersRules :heading-level="2" />
-        </aside>
       </div>
     </template>
 

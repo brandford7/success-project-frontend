@@ -184,7 +184,7 @@ export interface AdminTipsterDetail {
   recentTips: OwnTipsterTip[];
   profileEdits: ProfileEdit[];
   /** two or more live tips at the identical kickoff */
-  sameKickoff: { kickoffTime: string; count: number; matches: string[] }[];
+  sameKickoff: { kickoffTime: string; lastKickoffTime: string; count: number; matches: string[] }[];
 }
 
 export interface ProfileEdit {

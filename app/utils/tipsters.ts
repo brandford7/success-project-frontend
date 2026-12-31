@@ -118,6 +118,10 @@ export function timeLabel(v: string | Date, tz?: string): string {
 
 /* ---------- tip form ---------- */
 
+/** Kickoffs sit on a 5-minute mark (mirrors the API; every zone offset is a multiple of 15 minutes). */
+export const KICKOFF_STEP_MS = 5 * 60_000;
+export const KICKOFF_STEP_MSG = "Kickoff must be on a 5-minute mark, for example 17:00 or 17:05";
+
 export interface TipForm { match: string; league: string; kickoffLocal: string; category: string; pick: string; odds: string; reasoning: string }
 export const blankTipForm = (): TipForm => ({ match: "", league: "", kickoffLocal: "", category: "Full Time", pick: "", odds: "", reasoning: "" });
 
@@ -154,6 +158,7 @@ export function tipFormProblems(f: TipForm, now = Date.now()): Partial<Record<ke
   else { const tp = textProblem(f.league); if (tp) p.league = tp; }
   const iso = localToIso(f.kickoffLocal);
   if (!iso) p.kickoffLocal = "Choose the kickoff date and time";
+  else if (new Date(iso).getTime() % KICKOFF_STEP_MS !== 0) p.kickoffLocal = KICKOFF_STEP_MSG;
   else if (isLocked(iso, now)) p.kickoffLocal = "Kickoff must be at least 5 minutes from now";
   else if (new Date(iso).getTime() - now > MAX_AHEAD_MS) p.kickoffLocal = "Kickoff must be within the next 14 days";
   const market = TIPSTER_MARKETS.find((m) => m.category === f.category);
@@ -206,9 +211,12 @@ export function editLine(e: TipEditEntry): { label: string; from: string; to: st
   return { label: `${FIELD_LABEL[e.field] ?? e.field} changed ${who}`, from: shortValue(e.from), to: shortValue(e.to) };
 }
 
-/** "3 tips at the same kickoff: check for hedging" (settle page and admin drawer). */
+/** Own live tips with kickoffs this close count as one kickoff (mirrors the API). */
+export const SAME_KICKOFF_WINDOW_MIN = 15;
+
+/** "3 tips at the same kickoff (within 15 minutes): check for hedging" (settle page and admin drawer). */
 export function sameKickoffLine(count: number): string {
-  return `${count} tips at the same kickoff: check for hedging`;
+  return `${count} tips at the same kickoff (within ${SAME_KICKOFF_WINDOW_MIN} minutes): check for hedging`;
 }
 
 const FLAG_TEXT: Record<Exclude<SettleFlag["kind"], "same-kickoff">, string> = {

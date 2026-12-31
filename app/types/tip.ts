@@ -14,6 +14,8 @@ export interface Tip {
   odds: number;
   country: string;
   reasoning: string | null;
+  /** admin responses only: set when an admin hid a tipster tip's reasoning (the text is then for admins only) */
+  reasoningHiddenAt?: string | null;
   kickoffTime: string;
   status: TipStatus;
   resultNotes: string | null;

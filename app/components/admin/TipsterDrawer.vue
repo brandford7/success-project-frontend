@@ -135,7 +135,7 @@ const fieldId = useId();
               <ul v-if="detail.sameKickoff?.length" class="mt-2 space-y-1" :aria-label="`Same-kickoff warnings for ${p.displayName}`">
                 <li v-for="g in detail.sameKickoff" :key="g.kickoffTime" class="flex items-start gap-2">
                   <UiIcon name="alert" :size="16" class="mt-0.5 shrink-0 text-warning" />
-                  <span><span class="font-semibold text-warning">{{ sameKickoffLine(g.count) }}</span> <span class="text-xs text-muted">{{ formatShortDateTime(g.kickoffTime) }} GMT: {{ g.matches.join(" · ") }}</span></span>
+                  <span><span class="font-semibold text-warning">{{ sameKickoffLine(g.count) }}</span> <span class="text-xs text-muted">{{ formatShortDateTime(g.kickoffTime) }}<template v-if="g.lastKickoffTime && g.lastKickoffTime !== g.kickoffTime"> to {{ formatShortDateTime(g.lastKickoffTime) }}</template> GMT: {{ g.matches.join(" · ") }}</span></span>
                 </li>
               </ul>
               <p v-if="p.considerSuspending" class="mt-2 flex items-start gap-2 font-semibold text-lost" role="status"><UiIcon name="alert" :size="16" class="mt-0.5 shrink-0" />{{ p.strikes }} strikes for tips posted after kick-off or for wrong fixtures. Consider suspending this tipster.</p>

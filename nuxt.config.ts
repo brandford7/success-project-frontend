@@ -61,7 +61,7 @@ export default defineNuxtConfig({
         "lucide:sun",
         "lucide:moon",
         "lucide:chevron-right",
-        "lucide:chevron-down",
+        "lucide:chevron-down", "lucide:chevron-up",
         "lucide:shield",
         "lucide:target",
         "lucide:log-out",
