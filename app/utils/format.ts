@@ -151,14 +151,35 @@ export function dayGroup(d: Date, now: number = Date.now(), tz?: string): string
 /** plural("day", 1) -> "1 day", plural("day", 3) -> "3 days" */
 export const plural = (word: string, n: number, pl = word + "s") => `${n} ${n === 1 ? word : pl}`;
 
+/** How each currency is written before the figure: GHS 30, ₦12,000, KSh 1,300, $12 (others by their code). */
+export const CURRENCY_PREFIX: Record<string, { prefix: string; space: boolean }> = {
+  GHS: { prefix: "GHS", space: true },
+  NGN: { prefix: "₦", space: false },
+  KES: { prefix: "KSh", space: true },
+  USD: { prefix: "$", space: false },
+  ZAR: { prefix: "R", space: true },
+};
+/** Names for the currency switcher and notes. */
+export const CURRENCY_NAME: Record<string, string> = {
+  GHS: "Ghana cedis", NGN: "Nigerian naira", KES: "Kenyan shillings", USD: "US dollars", ZAR: "South African rand", XOF: "West African CFA francs", XAF: "Central African CFA francs",
+};
+
+/** Money split for display: { prefix: "₦", amount: "12,000", space: false }. Whole amounts show no decimals. */
+export function moneyParts(minor: number, currency = "GHS"): { prefix: string; amount: string; space: boolean } {
+  const major = minor / 100;
+  const whole = Number.isInteger(major);
+  const amount = new Intl.NumberFormat("en-GB", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(major);
+  const p = CURRENCY_PREFIX[currency] ?? { prefix: currency, space: true };
+  return { prefix: p.prefix, amount, space: p.space };
+}
+
 /**
- * Money from minor units (pesewas for GHS, cents for USD) to "GHS 50" / "GHS 1,250.50".
+ * Money from minor units (pesewas, kobo, cents) to "GHS 50", "₦12,000", "KSh 1,300", "$12", "GHS 1,250.50".
  * Whole amounts show no decimals; anything with a fractional part shows two.
  */
 export function formatMoney(minor: number, currency = "GHS"): string {
-  const major = minor / 100;
-  const whole = Number.isInteger(major);
-  return `${currency} ${new Intl.NumberFormat("en-GB", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(major)}`;
+  const { prefix, amount, space } = moneyParts(minor, currency);
+  return `${prefix}${space ? " " : ""}${amount}`;
 }
 
 /**

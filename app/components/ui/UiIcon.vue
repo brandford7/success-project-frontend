@@ -83,6 +83,7 @@ const map: Record<string, string> = {
   image: "lucide:image",
   userCheck: "lucide:user-check",
   userPlus: "lucide:user-plus",
+  banknote: "lucide:banknote",
 };
 const icon = computed(() => map[props.name] ?? map.info);
 </script>

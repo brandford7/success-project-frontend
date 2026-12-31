@@ -10,6 +10,7 @@ const nav = [
   { to: "/admin/users", label: "Users", icon: "users", exact: false },
   { to: "/admin/subscriptions", label: "Subscriptions", icon: "crown", exact: false },
   { to: "/admin/tipsters", label: "Tipsters", icon: "userCheck", exact: false },
+  { to: "/admin/pricing", label: "VIP prices", icon: "banknote", exact: false },
   { to: "/admin/promotions", label: "Promotions", icon: "megaphone", exact: false },
   { to: "/admin/vip-management", label: "VIP (legacy)", icon: "history", exact: false },
 ];

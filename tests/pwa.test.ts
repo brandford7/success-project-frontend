@@ -281,7 +281,12 @@ describe("formatMoney (priceMinor is pesewas)", () => {
   it("monthly plan 50000 is GHS 500", () => expect(formatMoney(50000, "GHS")).toBe("GHS 500"));
   it("annual 400000 is GHS 4,000 with a thousands separator", () => expect(formatMoney(400000, "GHS")).toBe("GHS 4,000"));
   it("fractional amounts show two decimals", () => expect(formatMoney(125050, "GHS")).toBe("GHS 1,250.50"));
-  it("other currencies", () => expect(formatMoney(415, "USD")).toBe("USD 4.15"));
+  it("other currencies use their sign", () => {
+    expect(formatMoney(415, "USD")).toBe("$4.15");
+    expect(formatMoney(1_200_000, "NGN")).toBe("₦12,000");
+    expect(formatMoney(130000, "KES")).toBe("KSh 1,300");
+    expect(formatMoney(500000, "XOF")).toBe("XOF 5,000");
+  });
 });
 
 import { buildRecord } from "../app/utils/trackRecord";

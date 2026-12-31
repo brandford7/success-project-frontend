@@ -16,7 +16,7 @@ useHead({
 // anonymous and the page is SWR-cached for 60 s, so nothing per-user may be fetched here; plans stay client-side.
 const { data: upcoming, pending: up } = useAsyncData("home-upcoming", () => api.tips.list({ page: 1, limit: 4, isVip: false, status: "pending" as any }), { lazy: true });
 const { data: board } = useAsyncData("home-board", () => api.gamification.leaderboard("all_time", 1, 5), { lazy: true });
-const { data: plans } = useAsyncData("home-plans", () => api.billing.plans(), { server: false, lazy: true });
+const { data: plans } = useAsyncData("home-plans", () => api.billing.plans(readCurrencyChoice()), { server: false, lazy: true });
 
 const now = ref<number | null>(null);
 onMounted(() => (now.value = Date.now()));

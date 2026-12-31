@@ -173,7 +173,10 @@ export default defineNuxtConfig({
     // tipster table: SSR'd, cached like /tips. Profiles (/tipsters/<handle>) are SSR'd uncached (no wildcard rule, so
     // /tipsters/apply never inherits a cache rule).
     "/tipsters": { swr: 60 },
-    "/vip/pricing": { swr: 300 },
+    // prices are shown in the visitor's currency (NG -> NGN, KE -> KES, ...), so the cache is kept PER COUNTRY like
+    // /bookmakers, for 60 s so an admin price or currency change shows within about a minute. The switcher choice is
+    // applied in the browser after mount and never changes the cached render.
+    "/vip/pricing": { cache: { swr: true, maxAge: 60, varies: ["cf-ipcountry"] } },
     // partner comparison: SSR'd for search, cached 60 s PER VISITOR COUNTRY (offers are country-targeted). `varies`
     // keys the cache on cf-ipcountry and keeps that header on the cached render, which forwards it to the API as
     // X-SSR-Client-Country (utils/ssr.ts).
@@ -188,7 +191,7 @@ export default defineNuxtConfig({
     "/results/_payload.json": { swr: 60 },
     "/leaderboard/_payload.json": { swr: 30 },
     "/tipsters/_payload.json": { swr: 60 },
-    "/vip/pricing/_payload.json": { swr: 300 },
+    "/vip/pricing/_payload.json": { cache: { swr: true, maxAge: 60, varies: ["cf-ipcountry"] } },
     "/bookmakers/_payload.json": { cache: { swr: true, maxAge: 60, varies: ["cf-ipcountry"] } },
     "/dashboard": { ssr: false, headers: PRIVATE },
     "/profile": { ssr: false, headers: PRIVATE },

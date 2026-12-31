@@ -9,6 +9,29 @@ export interface Plan {
   features: string[];
   isPopular: boolean;
   graceDays: number;
+  /** Gateways that can take this plan in its currency (pricing endpoint). */
+  gateways?: Gateway[];
+  /** Crypto's USD charge when it differs from the shown price; null for GHS (converted at checkout). */
+  cryptoUsdMinor?: number | null;
+}
+
+export type Gateway = "paystack" | "kora" | "crypto";
+
+/** GET /subscriptions/pricing: plans in one currency and the currencies a visitor can pay in today. */
+export interface PricingView {
+  currency: string;
+  countryCurrency: string;
+  currencies: string[];
+  plans: Plan[];
+}
+
+/** GET /admin/pricing */
+export interface AdminPricing {
+  currencies: string[];
+  gateways: Gateway[];
+  plans: { id: string; code: string; name: string; isActive: boolean; interval: string; intervalCount: number; prices: Record<string, { priceMinor: number; isActive: boolean } | null> }[];
+  matrix: { currency: string; gateway: Gateway; enabled: boolean }[];
+  available: string[];
 }
 
 export interface Subscription {

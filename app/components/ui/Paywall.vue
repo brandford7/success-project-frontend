@@ -6,7 +6,7 @@ withDefaults(defineProps<{ title?: string; text?: string }>(), {
 });
 const auth = useAuthStore();
 const api = useApiServices();
-const { data: plans } = useAsyncData("paywall-plans", () => api.billing.plans(), { server: false, lazy: true });
+const { data: plans } = useAsyncData("paywall-plans", () => api.billing.plans(readCurrencyChoice()), { server: false, lazy: true });
 const from = computed(() => {
   const ps = plans.value ?? [];
   if (!ps.length) return null;

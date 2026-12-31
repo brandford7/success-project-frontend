@@ -1,4 +1,4 @@
-import type { Plan, Subscription, Transaction, Paginated, PaymentVerifyResponse, InitializePaymentResponse } from "~/types/billing";
+import type { Plan, Subscription, Transaction, Paginated, PaymentVerifyResponse, InitializePaymentResponse, PricingView, AdminPricing, Gateway } from "~/types/billing";
 import type { MyStats, Streaks, Badge, LeaderboardResponse, LeaderboardPeriod, Prediction, PredictedOutcome } from "~/types/gamification";
 import type { SessionInfo, User } from "~/types/auth";
 import type { NotificationPreferences, PushDevice } from "~/types/notifications";
@@ -81,14 +81,27 @@ export function useApiServices() {
       removeContactPhone: () => $api.delete<User>("/auth/me/phone").then((r) => r.data),
     },
     billing: {
-      plans: () => $api.get<Plan[]>("/subscriptions/plans").then((r) => r.data),
+      /**
+       * Plans in the visitor's currency. On the server the API gets the visitor's country from the X-SSR-* headers
+       * (plugins/api.ts); in the browser the same-origin /billing/pricing route adds them (server/routes/billing).
+       * `currency` is the visitor's own choice from the switcher; the API falls back to the country, then GHS.
+       */
+      pricing: (currency?: string | null) =>
+        import.meta.server
+          ? $api.get<PricingView>("/subscriptions/pricing", { params: currency ? { currency } : {} }).then((r) => r.data)
+          : $fetch<PricingView>("/billing/pricing", { query: currency ? { currency } : {} }),
+      plans: (currency?: string | null) =>
+        import.meta.server
+          ? $api.get<Plan[]>("/subscriptions/plans", { params: currency ? { currency } : {} }).then((r) => r.data)
+          : $fetch<PricingView>("/billing/pricing", { query: currency ? { currency } : {} }).then((r) => r.plans),
       mySubscription: () => $api.get<Subscription | null>("/subscriptions/me").then((r) => r.data || null),
       transactions: (page = 1, limit = 10) => $api.get<Paginated<Transaction>>("/subscriptions/me/transactions", { params: { page, limit } }).then((r) => r.data),
       cancel: () => $api.post<Subscription>("/subscriptions/me/cancel").then((r) => r.data),
       reactivate: () => $api.post<Subscription>("/subscriptions/me/reactivate").then((r) => r.data),
       config: () => $api.get("/payments/config").then((r) => r.data),
-      initialize: (planCode: string, gateway: "paystack" | "kora" | "crypto") =>
-        $api.post<InitializePaymentResponse>("/payments/initialize", { planCode, gateway }, { retryConflict: true }).then((r) => r.data),
+      /** the server looks up the price for the plan, currency and gateway; never an amount from here */
+      initialize: (planCode: string, gateway: Gateway, currency: string) =>
+        $api.post<InitializePaymentResponse>("/payments/initialize", { planCode, gateway, currency }, { retryConflict: true }).then((r) => r.data),
       verify: (reference: string, gateway: string) => $api.get<PaymentVerifyResponse>("/payments/verify", { params: { reference, gateway } }).then((r) => r.data),
     },
     gamification: {
@@ -159,6 +172,14 @@ export function useApiServices() {
         $api.post<{ dryRun: boolean; results: { tipId: string; ok: boolean; suggestedStatus?: string | null; status?: string; alreadySettled?: boolean; error?: string }[] }>("/admin/tips/settle-bulk", { dryRun, rows }).then((r) => r.data),
       settleOne: (id: string, body: { status: string; homeScore?: number; awayScore?: number; resultNotes?: string; kickoffConfirmed?: boolean }) =>
         $api.patch<Tip>(`/tips/${id}/status`, body).then((r) => r.data),
+    },
+    /** VIP prices per currency and the currency x gateway switches (admin only). */
+    adminPricing: {
+      get: () => $api.get<AdminPricing>("/admin/pricing").then((r) => r.data),
+      setPrice: (body: { planId: string; currency: string; amount?: string; isActive?: boolean }) =>
+        $api.put<{ planId: string; currency: string; priceMinor: number; isActive: boolean }>("/admin/pricing/prices", body).then((r) => r.data),
+      setGateway: (body: { currency: string; gateway: Gateway; enabled: boolean }) =>
+        $api.put<{ currency: string; gateway: Gateway; enabled: boolean }>("/admin/pricing/gateways", body).then((r) => r.data),
     },
     admin: {
       grantSubscription: (userId: string, planId: string, note?: string) =>
