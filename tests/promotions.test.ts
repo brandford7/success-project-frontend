@@ -258,12 +258,17 @@ describe("bet lines only before kickoff", () => {
 
 describe("promo markup rules", () => {
   const files = ["TipBetLine", "OfferStrip", "FooterPartners", "SponsoredRow", "ListBetLine", "BookmakerRow"].map((f) => read(`app/components/promo/${f}.vue`));
+  const withAffiliateLinks = [...files.filter((_, i) => i !== 2), read("app/components/promo/SlipRow.vue"), read("app/pages/bookmakers/reward.vue")];
   it("every affiliate link is sponsored, nofollow, noopener, new tab", () => {
-    for (const src of files) {
+    for (const src of withAffiliateLinks) {
       const links = src.match(/<a [^>]*>/g) ?? [];
       expect(links.length).toBeGreaterThan(0);
       for (const a of links) { expect(a).toMatch(/rel="sponsored nofollow noopener"/); expect(a).toMatch(/target="_blank"/); }
     }
+  });
+  it("footer logos link to the bookmakers page, not straight to a bookmaker", () => {
+    expect(files[2]).not.toMatch(/<a |promo\.href/);
+    expect(files[2]).toMatch(/<NuxtLink to="\/bookmakers" class="partner-logo/);
   });
   it("units carry the Sponsored/Ad label line", () => {
     for (const src of files.slice(0, 5)) expect(src).toMatch(/<PromoMeta label="(Sponsored|Ad)"/);

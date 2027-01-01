@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toast } from "@hoppscotch/vue-sonner";
 import type { AdminPartner, PromoSettings, PromoStats } from "~/types/promotions";
-import { PLACEMENT_LABEL, apiUrl, countryName, formatCtr, isPlacement, logoBox, moveId, partnerStatus, statsRange } from "~/utils/promotions";
+import { CLICK_PLACEMENT_LABEL, PLACEMENT_LABEL, apiUrl, isClickPlacement, countryName, formatCtr, isPlacement, logoBox, moveId, partnerStatus, statsRange } from "~/utils/promotions";
 definePageMeta({ layout: "admin", middleware: "admin" });
 useSeoMeta({ title: "Admin: promotions", robots: "noindex" });
 
@@ -96,7 +96,7 @@ const statCells = computed(() => {
     { label: "Click rate", value: formatCtr(t?.ctr ?? 0), hint: "Unique clicks per view" },
   ];
 });
-const placementName = (p: string) => (isPlacement(p) ? PLACEMENT_LABEL[p] : "Unknown");
+const placementName = (p: string) => (isClickPlacement(p) ? CLICK_PLACEMENT_LABEL[p] : "Unknown");
 
 onMounted(() => { load(); loadSettings(); loadStats(); });
 </script>
@@ -144,6 +144,10 @@ onMounted(() => { load(); loadSettings(); loadStats(); });
       </div>
       <p class="sr-only" role="status" aria-live="polite">{{ moved }}</p>
     </section>
+
+    <!-- booking codes (daily) and the 7-day VIP sign-up reward claims -->
+    <AdminBookingCodes :partners="partners" />
+    <AdminRewardClaims />
 
     <!-- settings -->
     <section class="mt-8" aria-labelledby="settings-h">
