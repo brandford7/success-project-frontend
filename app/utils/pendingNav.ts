@@ -23,3 +23,12 @@ export async function consumePendingNav(currentPath: string, now = Date.now(), s
     return null;
   }
 }
+
+/** Drops the pending target, e.g. once a NAVIGATE message from the worker has already opened it. */
+export async function clearPendingNav(store: CacheStorage | undefined = globalThis.caches): Promise<void> {
+  try {
+    if (store) await (await store.open(NAV_CACHE)).delete(PENDING_NAV_KEY);
+  } catch {
+    /* nothing to clear */
+  }
+}

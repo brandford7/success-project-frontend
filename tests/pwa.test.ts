@@ -304,7 +304,7 @@ describe("sw.js end to end with a fake worker scope", () => {
   });
 });
 
-import { consumePendingNav, NAV_CACHE, PENDING_NAV_KEY, PENDING_NAV_MAX_AGE_MS } from "../app/utils/pendingNav";
+import { consumePendingNav, clearPendingNav, NAV_CACHE, PENDING_NAV_KEY, PENDING_NAV_MAX_AGE_MS } from "../app/utils/pendingNav";
 describe("pending notification target (page side)", () => {
   const R2 = R;
   function store(value: unknown) {
@@ -328,6 +328,13 @@ describe("pending notification target (page side)", () => {
       expect(await consumePendingNav(cur, now, s)).toBeNull();
       expect(cache.delete).toHaveBeenCalled();
     }
+  });
+  it("clearPendingNav drops the entry (NAVIGATE message already opened it)", async () => {
+    const { s, cache } = store({ url: "/tips/abc", t: now });
+    await clearPendingNav(s);
+    expect(cache.delete).toHaveBeenCalledWith(PENDING_NAV_KEY);
+    expect(await consumePendingNav("/", now, s)).toBeNull();
+    await expect(clearPendingNav(undefined)).resolves.toBeUndefined();
   });
   it("does nothing without Cache Storage or an entry", async () => {
     expect(await consumePendingNav("/", now, undefined)).toBeNull();

@@ -8,7 +8,10 @@ export default defineNuxtPlugin((nuxtApp) => {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener("message", (e) => {
         if (e.data?.type === "PUSH_RESUBSCRIBED") usePush().syncSubscription(true);
-        if (e.data?.type === "NAVIGATE" && typeof e.data.url === "string" && /^\/(?![/\\])/.test(e.data.url)) navigateTo(e.data.url);
+        if (e.data?.type === "NAVIGATE" && typeof e.data.url === "string" && /^\/(?![/\\])/.test(e.data.url)) {
+          clearPendingNav(); // the message got through, so a later start must not re-open it
+          navigateTo(e.data.url);
+        }
       });
     }
     // notification taps: the worker also leaves the target in the cache (iOS may ignore navigate/openWindow URLs)
