@@ -39,6 +39,13 @@ export interface PromoItem {
 
 export const isPlacement = (p: unknown): p is Placement => typeof p === "string" && (PLACEMENTS as readonly string[]).includes(p);
 
+/** Click-only sources of /go (no partner placement, no views): a booking code's "Open" link and the reward page. */
+export const CLICK_PLACEMENTS = [...PLACEMENTS, "booking", "reward"] as const;
+export type ClickPlacement = (typeof CLICK_PLACEMENTS)[number];
+export const isClickPlacement = (p: unknown): p is ClickPlacement => typeof p === "string" && (CLICK_PLACEMENTS as readonly string[]).includes(p);
+/** Names in the admin stats table (partner placements plus the click-only sources). */
+export const CLICK_PLACEMENT_LABEL: Record<ClickPlacement, string> = { ...PLACEMENT_LABEL, booking: "Booking code", reward: "Reward page" };
+
 /** VIP rule: true when this placement must not render (or even be requested) for this viewer. */
 export function hiddenForViewer(placement: Placement, isVip: boolean): boolean {
   return isVip && VIP_HIDDEN.includes(placement);

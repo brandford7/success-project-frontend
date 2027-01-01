@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// "Our partners" in the footer: a row of logos, greyscale until hovered or focused, each through the click redirect.
+// "Our partners" in the footer: a row of logos, greyscale until hovered or focused. They link to the /bookmakers
+// comparison (not straight to the bookmaker): the footer is there for trust, the offers are compared on that page.
 const promo = usePromotions("footer");
 const items = promo.items;
 const root = ref<HTMLElement | null>(null);
@@ -14,9 +15,9 @@ usePromoViews(root, items);
       </div>
       <ul class="flex flex-wrap items-center gap-x-6 gap-y-2">
         <li v-for="it in items" :key="it.id">
-          <a :href="promo.href(it)" rel="sponsored nofollow noopener" target="_blank" class="partner-logo inline-flex min-h-tap items-center rounded-md" :aria-label="`${it.name} (sponsored, opens in a new tab)`">
+          <NuxtLink to="/bookmakers" class="partner-logo inline-flex min-h-tap items-center rounded-md" :aria-label="`${it.name}: compare on our bookmakers page`">
             <PromoPartnerLogo :item="it" :height="24" :max-width="112" decorative name-class="text-sm" />
-          </a>
+          </NuxtLink>
         </li>
       </ul>
       <PromoMeta label="Sponsored" />

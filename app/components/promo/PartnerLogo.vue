@@ -5,7 +5,7 @@ import { logoBox, type PromoItem } from "~/utils/promotions";
 // explicit width and height so the line never moves when the image arrives. The name carries the accessible text,
 // so the image is decorative. No logo uploaded: the name alone, in the same line height.
 // `decorative` hides the name from assistive tech too (the parent link already has an aria-label).
-const props = withDefaults(defineProps<{ item: PromoItem; height?: number; maxWidth?: number; eager?: boolean; decorative?: boolean; nameClass?: string }>(), { height: 24, maxWidth: 120 });
+const props = withDefaults(defineProps<{ item: Pick<PromoItem, "name" | "logoUrl" | "logoWidth" | "logoHeight">; height?: number; maxWidth?: number; eager?: boolean; decorative?: boolean; nameClass?: string }>(), { height: 24, maxWidth: 120 });
 const src = usePromoLogoSrc(() => props.item);
 const box = computed(() => logoBox(props.item, props.height, props.maxWidth));
 </script>

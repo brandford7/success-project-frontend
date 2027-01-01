@@ -62,7 +62,7 @@ export function usePromotions(
 }
 
 /** Absolute logo URL (from the API origin) or "" when the partner has no logo. */
-export function usePromoLogoSrc(item: MaybeRefOrGetter<PromoItem>) {
+export function usePromoLogoSrc(item: MaybeRefOrGetter<Pick<PromoItem, "logoUrl">>) {
   const apiBase = String(useRuntimeConfig().public.apiBase || "");
   return computed(() => {
     const it = toValue(item);

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Promo code with a copy button. The confirmation is announced politely (live region) and shown for 2 s.
-const props = defineProps<{ code: string; partner: string }>();
+// `kind`: a partner promo code (default) or a booking code, for the button label and the announcement.
+const props = withDefaults(defineProps<{ code: string; partner: string; kind?: "promo" | "booking" }>(), { kind: "promo" });
+const what = computed(() => (props.kind === "booking" ? "Booking code" : "Promo code"));
 const copied = ref(false);
 const msg = ref("");
 let t: ReturnType<typeof setTimeout> | undefined;
@@ -15,7 +17,7 @@ async function copy() {
     } catch { ok = false; }
   }
   copied.value = ok;
-  msg.value = ok ? `Promo code ${props.code} copied` : `Copy failed. The code is ${props.code}`;
+  msg.value = ok ? `${what.value} ${props.code} copied` : `Copy failed. The code is ${props.code}`;
   clearTimeout(t);
   t = setTimeout(() => { copied.value = false; msg.value = ""; }, 2000);
 }
@@ -24,7 +26,7 @@ onBeforeUnmount(() => clearTimeout(t));
 <template>
   <span class="inline-flex items-center gap-1">
     <code class="rounded border border-dashed border-line-strong px-1.5 py-0.5 font-sans text-sm font-semibold tracking-wide text-fg">{{ code }}</code>
-    <button type="button" class="inline-flex min-h-tap min-w-tap items-center justify-center gap-1 rounded-lg px-2 text-sm font-semibold text-primary hover:bg-primary-soft" :aria-label="`Copy ${partner} promo code ${code}`" @click="copy">
+    <button type="button" class="inline-flex min-h-tap min-w-tap items-center justify-center gap-1 rounded-lg px-2 text-sm font-semibold text-primary hover:bg-primary-soft" :aria-label="`Copy ${partner} ${what.toLowerCase()} ${code}`" @click="copy">
       <UiIcon :name="copied ? 'check' : 'copy'" :size="16" /><span aria-hidden="true">{{ copied ? "Copied" : "Copy" }}</span>
     </button>
     <span class="sr-only" role="status" aria-live="polite">{{ msg }}</span>

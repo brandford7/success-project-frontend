@@ -96,8 +96,11 @@ function predict() {
         <p class="mt-1 text-sm text-muted">Past results do not predict future ones.</p>
         <NuxtLink to="/tips?view=results" class="mt-2 inline-flex min-h-tap items-center gap-1.5 text-sm font-semibold text-primary underline-offset-2 hover:underline">See every result<UiIcon name="chevronRight" :size="14" /></NuxtLink>
       </div>
-      <!-- one partner offer line (client-loaded, not for VIPs, nothing without a partner) -->
-      <PromoOfferStrip placement="home" />
+      <!-- today's booking-code slip when there is one; otherwise one partner offer line with the VIP reward line
+           (both client-loaded; the offer is not for VIPs; nothing without a partner) -->
+      <PromoSlipRow placement="home">
+        <template #fallback><PromoOfferStrip placement="home" /></template>
+      </PromoSlipRow>
     </section>
 
     <!-- 3 + 4. Next free tips | Predict and rank -->

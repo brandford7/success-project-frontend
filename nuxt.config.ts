@@ -124,6 +124,8 @@ export default defineNuxtConfig({
         "lucide:image",
         "lucide:user-check",
         "lucide:user-plus",
+        "lucide:ticket",
+        "lucide:gift",
       ],
       scan: true,
     },

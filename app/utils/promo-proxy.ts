@@ -2,7 +2,7 @@
 // The API is not behind Cloudflare, so it only trusts the visitor country and IP when the Nuxt server forwards them
 // with X-SSR-Auth (backend/PROMOTIONS_API.md, "Visitor country and calling through the Nuxt server").
 // Pure helpers only (no Nuxt/Nitro auto-imports), so Vitest imports this file directly.
-import { isPlacement, type ViewItem } from "./promotions";
+import { isClickPlacement, isPlacement, type ViewItem } from "./promotions";
 
 export const SLUG = /^[a-z0-9-]{1,60}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,7 +25,7 @@ export function siteClickPath(clickUrl: unknown): string {
 /** `?p=<placement>&t=<uuid>` with only valid values (the API ignores bad ones anyway). */
 export function goQuery(p: unknown, t: unknown): string {
   const q = new URLSearchParams();
-  if (isPlacement(p)) q.set("p", p);
+  if (isClickPlacement(p)) q.set("p", p);
   if (isUuid(t)) q.set("t", t);
   const s = q.toString();
   return s ? `?${s}` : "";

@@ -5,6 +5,7 @@ import type { NotificationPreferences, PushDevice } from "~/types/notifications"
 import type { PaginatedTipsResponse, QueryTipsDto, Tip, TipStatistics } from "~/types/tip";
 import type { AdminPartner, PartnerInput, PromoSettings, PromoStats } from "~/types/promotions";
 import type { Placement } from "~/utils/promotions";
+import type { AdminBookingCode, AdminBookingTip, AdminRewardClaim, AdminRewardClaimList, BookingCodeInput, MyRewardClaim, RewardClaimStatus } from "~/utils/booking";
 import type {
   AdminTipsterDetail, AdminTipsterList, MyTipster, OwnTipsterProfile, OwnTipsterTip, Paged, PublicTipsterProfile, TipsterApplication,
   OddsCorrection, SettleCheck, StrikeResult, TipsterListItem, TipsterSort, TipsterStatus, TipsterTipEditInput, TipsterTipInput,
@@ -131,6 +132,24 @@ export function useApiServices() {
       /** raw { placement, items } (normalised by utils/promotions normalizePromotions) */
       list: (placement: Placement, tipId?: string) =>
         $api.get<unknown>("/promotions", { params: { placement, ...(tipId ? { tipId } : {}) } }).then((r) => r.data),
+    },
+    /** 7-day VIP sign-up reward: the signed-in member's requests. */
+    rewards: {
+      mine: () => $api.get<{ items: MyRewardClaim[] }>("/promotions/reward-claims/me").then((r) => r.data.items ?? []),
+      submit: (body: { partnerId: string; accountId: string; note?: string | null }) => $api.post<MyRewardClaim>("/promotions/reward-claims", body).then((r) => r.data),
+    },
+    /** Booking codes admin (admin only). */
+    adminBooking: {
+      list: () => $api.get<{ items: AdminBookingCode[] }>("/admin/promotions/booking-codes").then((r) => r.data.items ?? []),
+      tips: () => $api.get<{ items: AdminBookingTip[] }>("/admin/promotions/booking-codes/tips").then((r) => r.data.items ?? []),
+      create: (body: BookingCodeInput) => $api.post<AdminBookingCode>("/admin/promotions/booking-codes", body).then((r) => r.data),
+      remove: (id: string) => $api.delete(`/admin/promotions/booking-codes/${id}`),
+    },
+    /** Reward claim review (admin only). */
+    adminRewards: {
+      list: (status?: RewardClaimStatus, page = 1) => $api.get<AdminRewardClaimList>("/admin/promotions/reward-claims", { params: { ...(status ? { status } : {}), page } }).then((r) => r.data),
+      approve: (id: string) => $api.post<AdminRewardClaim>(`/admin/promotions/reward-claims/${id}/approve`).then((r) => r.data),
+      reject: (id: string, reason: string) => $api.post<AdminRewardClaim>(`/admin/promotions/reward-claims/${id}/reject`, { reason }).then((r) => r.data),
     },
     /** Partner promotions admin (admin only). */
     adminPromotions: {

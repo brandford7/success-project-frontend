@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // One quiet offer line closed by a hairline (the page supplies the line above) on the home page and the dashboard: "Offer · [logo] · headline · Claim".
 // Client-loaded after hydration; never requested or shown for VIPs; renders nothing without a partner.
+// The reward line ("Sign up with our code, get 7 days VIP free") gives the concrete reason to join through us.
 const props = defineProps<{ placement: "home" | "dashboard" }>();
 const promo = usePromotions(props.placement);
 const item = computed(() => promo.items.value[0] ?? null);
@@ -18,6 +19,7 @@ usePromoViews(root, promo.items);
       <a :href="promo.href(item)" rel="sponsored nofollow noopener" target="_blank" class="inline-flex min-h-tap items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-primary underline-offset-2 hover:underline" :aria-label="`Claim the ${item.name} offer (advertisement, opens in a new tab)`">Claim<UiIcon name="externalLink" :size="14" /></a>
     </div>
     <p v-if="item.bonusTerms" class="text-xs text-muted">{{ item.bonusTerms }}</p>
+    <PromoRewardLine />
     <PromoMeta label="Ad" />
   </aside>
 </template>

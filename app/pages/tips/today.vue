@@ -58,6 +58,7 @@ const lead = computed(() => `Free tips for ${dayLong(today)}, grouped by league.
             </div>
           </UiEmptyState>
           <template v-else>
+            <PromoSlipRow placement="today" class="mb-4" />
             <h2 class="mb-2 font-display text-xl">Free tips today <span class="font-sans text-sm font-normal text-muted">{{ tips.length }} {{ tips.length === 1 ? "tip" : "tips" }}<template v-if="open && open !== tips.length">, {{ open }} still to play</template></span></h2>
             <TipsFixtureList :tips="tips" :group-by-day="false" :day-level="2" />
           </template>

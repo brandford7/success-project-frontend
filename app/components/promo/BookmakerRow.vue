@@ -10,10 +10,11 @@ usePromoViews(root, () => [props.item]);
   <li ref="root" class="bk-row">
     <h2 class="flex min-w-0 font-sans text-base font-semibold tracking-normal"><PromoPartnerLogo :item="item" :height="28" :max-width="120" :eager="eager" /></h2>
     <dl class="contents">
-      <div class="min-w-0" :class="item.bonusHeadline || item.bonusTerms ? '' : 'hidden md:block'">
+      <div class="min-w-0">
         <dt class="text-xs text-muted md:sr-only">Welcome offer</dt>
         <dd v-if="item.bonusHeadline" class="font-semibold">{{ item.bonusHeadline }}</dd>
         <dd v-if="item.bonusTerms" class="mt-0.5 text-xs text-muted">{{ item.bonusTerms }}</dd>
+        <dd><PromoRewardLine /></dd>
       </div>
       <div class="min-w-0" :class="item.promoCode ? '' : 'hidden md:block'">
         <dt class="text-xs text-muted md:sr-only">Promo code</dt>

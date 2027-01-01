@@ -104,8 +104,10 @@ function done(id: string) { next.value = next.value.filter((t) => t.id !== id); 
       <div class="border-l border-line p-4 sm:border-l-0"><p class="font-display text-2xl tabular-nums">{{ stats.allTimeRank ? "#" + stats.allTimeRank : "–" }}</p><p class="text-xs text-muted">All-time rank</p></div>
     </section>
 
-    <!-- one partner offer line (not for VIPs, nothing without a partner) -->
-    <PromoOfferStrip placement="dashboard" class="border-t" />
+    <!-- today's booking-code slip, or else one partner offer line (not for VIPs, nothing without a partner) -->
+    <PromoSlipRow placement="dashboard" class="border-t border-line">
+      <template #fallback><PromoOfferStrip placement="dashboard" class="border-t" /></template>
+    </PromoSlipRow>
 
     <!-- check-in -->
     <section v-if="streaks" class="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3" aria-label="Daily check-in">
