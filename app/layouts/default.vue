@@ -170,6 +170,7 @@ async function logout() {
     <LazyUiConsentBanner hydrate-on-idle />
     <ClientOnly>
       <LazyPwaInstallPrompt />
+      <LazyPwaPushNudge />
       <LazyPwaUpdateBanner />
     </ClientOnly>
   </div>

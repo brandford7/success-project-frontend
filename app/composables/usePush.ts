@@ -1,4 +1,4 @@
-import { resolvePushState, shouldShowPushPrePrompt, urlBase64ToUint8Array, type PushPermission } from "~/utils/pwaRules";
+import { detectIos, resolvePushState, shouldShowPushNudge, shouldShowPushPrePrompt, urlBase64ToUint8Array, type PushPermission } from "~/utils/pwaRules";
 import type { NotificationPreferences } from "~/types/notifications";
 
 let syncedThisSession = false;
@@ -33,6 +33,34 @@ export async function teardownPwaSession(server: boolean) {
   await usePwa().clearCaches();
 }
 
+/** Promise form everywhere (older Safari only had the callback form). Call synchronously inside the tap handler. */
+function requestPermissionCompat(): Promise<PushPermission> {
+  return new Promise((resolve) => {
+    try {
+      const r = Notification.requestPermission((p) => resolve(p as PushPermission));
+      if (r && typeof (r as Promise<NotificationPermission>).then === "function") (r as Promise<NotificationPermission>).then((p) => resolve(p as PushPermission), () => resolve("default"));
+    } catch {
+      resolve("default");
+    }
+  });
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(message)), ms);
+    p.then((v) => (clearTimeout(t), resolve(v)), (e) => (clearTimeout(t), reject(e)));
+  });
+}
+
+/** Was this subscription made with the server's current VAPID key? */
+function sameKey(sub: PushSubscription, publicKey: string): boolean {
+  const k = sub.options?.applicationServerKey;
+  if (!k) return true; // not exposed by this browser: assume it matches
+  const a = new Uint8Array(k);
+  const b = urlBase64ToUint8Array(publicKey);
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
 /** Push opt-in state machine wired to the browser and the notifications API (contract in BACKEND_CHANGES.md). */
 export function usePush() {
   const api = useApiServices();
@@ -52,7 +80,7 @@ export function usePush() {
       supported: supported.value,
       serverEnabled: serverEnabled.value,
       permission: permission.value,
-      isIos: !!(pwa.iosSafari.value || (import.meta.client && /iPad|iPhone|iPod/.test(navigator.userAgent))),
+      isIos: !!(pwa.iosSafari.value || (import.meta.client && detectIos(navigator.userAgent, navigator.maxTouchPoints, navigator.platform))),
       isStandalone: pwa.standalone.value,
       hasSubscription: hasSubscription.value,
     }),
@@ -60,6 +88,11 @@ export function usePush() {
 
   const showPrePrompt = computed(() =>
     shouldShowPushPrePrompt({ state: state.value, signedIn: auth.isAuthenticated, predictions: pwa.mem.value.predictions, dismissedAt: pwa.mem.value.pushDismissedAt, now: Date.now() }),
+  );
+
+  const route = useRoute();
+  const showNudge = computed(() =>
+    shouldShowPushNudge({ state: state.value, serverEnabled: serverEnabled.value, signedIn: auth.isAuthenticated, standalone: pwa.standalone.value, path: route.path, dismissedAt: pwa.mem.value.pushDismissedAt, now: Date.now() }),
   );
 
   /** Reads browser + server state. Safe to call often; never prompts. */
@@ -102,23 +135,46 @@ export function usePush() {
     }
   }
 
-  /** Must be called from a user gesture (button click). */
+  /**
+   * Must be called DIRECTLY from a user gesture (button click), with no await before the call.
+   *
+   * Safari (iOS/iPadOS 16.4+ home-screen apps, macOS) only shows the permission prompt while the tap's user activation
+   * is still live, so Notification.requestPermission() is the very first thing here: nothing (no config fetch, no
+   * service-worker lookup) is awaited before it. Everything else happens after the user has answered.
+   */
   async function enable(): Promise<boolean> {
     error.value = null;
+    const askNow = import.meta.client && "Notification" in window && Notification.permission === "default" && state.value === "ready";
+    const answer = askNow ? requestPermissionCompat() : null;
     busy.value = true;
     try {
-      await refresh();
-      if (state.value !== "ready" || !publicKey.value) return false;
-      if (Notification.permission === "default") {
-        const p = (await Notification.requestPermission()) as PushPermission;
+      if (answer) {
+        const p = await answer;
         permission.value = p;
-        if (p !== "granted") return false; // denied: show instructions, do not re-prompt
+        if (p !== "granted") {
+          if (p === "default") error.value = "Notifications were not allowed. Tap Turn on again and choose Allow.";
+          return false; // denied: the settings show how to re-enable; never re-prompt
+        }
       }
-      const reg = (await getReg()) ?? (await navigator.serviceWorker.register("/sw.js", { scope: "/" }));
-      await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey.value) as BufferSource });
+      await refresh();
+      if (state.value === "subscribed") return true;
+      if (state.value !== "ready") return false;
+      if (!publicKey.value) {
+        error.value = "Could not reach the server. Check your connection and try again.";
+        return false;
+      }
+      const reg = (await getReg()) ?? (await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }));
+      await withTimeout(navigator.serviceWorker.ready, 15000, "The app is still starting up. Try again in a few seconds.");
+      const key = urlBase64ToUint8Array(publicKey.value) as BufferSource;
+      let sub = await reg.pushManager.getSubscription();
+      if (sub && !sameKey(sub, publicKey.value)) {
+        await sub.unsubscribe(); // subscribed with an old server key: it would never receive anything
+        sub = null;
+      }
+      sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
       await api.notifications.subscribe(subscriptionBody(sub));
       hasSubscription.value = true;
+      syncedThisSession = true;
       try {
         await api.notifications.putPreferences({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
       } catch {
@@ -126,7 +182,14 @@ export function usePush() {
       }
       return true;
     } catch (e: any) {
-      error.value = e?.response?.status === 503 ? "Notifications are not available right now." : apiMessage(e, "Could not turn on notifications on this device.");
+      error.value =
+        e?.response?.status === 503
+          ? "Notifications are not available right now."
+          : e?.name === "NotAllowedError"
+            ? "This device did not allow notifications. Check the notification settings for this app, then try again."
+            : e?.message && !e?.response
+              ? e.message
+              : apiMessage(e, "Could not turn on notifications on this device.");
       return false;
     } finally {
       busy.value = false;
@@ -159,7 +222,7 @@ export function usePush() {
     }
   }
 
-  return { state, serverEnabled, permission, hasSubscription, busy, error, showPrePrompt, refresh, syncSubscription, enable, disable, sendTest };
+  return { state, serverEnabled, permission, hasSubscription, busy, error, showPrePrompt, showNudge, refresh, syncSubscription, enable, disable, sendTest };
 }
 
 export type { NotificationPreferences };

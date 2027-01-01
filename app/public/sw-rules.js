@@ -92,7 +92,7 @@
     return value;
   }
 
-  var TYPES = ["kickoff_reminder", "prediction_settled", "streak_at_risk", "vip_expiring", "vip_expired", "new_vip_tips", "test"];
+  var TYPES = ["kickoff_reminder", "prediction_settled", "streak_at_risk", "vip_expiring", "vip_expired", "new_vip_tips", "new_free_tips", "test"];
   var FALLBACK = { v: 1, type: "test", title: "Success Secrets Bet", body: "You have a new notification.", url: "/", tag: "generic", timestamp: 0 };
 
   function clip(s, n) {

@@ -8,6 +8,7 @@ export type PushUiState =
   | "unsupported" // no service worker / PushManager / Notification: hide all push UI
   | "server-disabled" // backend reports enabled:false (or 503): hide all push UI
   | "ios-install" // iOS/iPadOS Safari tab: push only works from the installed home-screen app
+  | "ios-update" // installed iOS app without Web Push: iOS/iPadOS older than 16.4
   | "denied" // permission blocked: show how to re-enable, never re-prompt
   | "ready" // can ask (permission default) or re-subscribe (granted but no subscription)
   | "subscribed"; // this device is subscribed
@@ -24,6 +25,8 @@ export interface PushEnv {
 export function resolvePushState(e: PushEnv): PushUiState {
   // iOS Safari (not installed): PushManager is absent there, so check this BEFORE "unsupported" to explain why
   if (e.isIos && !e.isStandalone) return "ios-install";
+  // installed, but no PushManager: only iOS/iPadOS < 16.4 (say so instead of hiding everything)
+  if (e.isIos && !e.supported) return "ios-update";
   if (!e.supported) return "unsupported";
   if (e.serverEnabled === false) return "server-disabled";
   if (e.permission === "denied") return "denied";
@@ -35,6 +38,19 @@ export function resolvePushState(e: PushEnv): PushUiState {
 export function shouldShowPushPrePrompt(a: { state: PushUiState; signedIn: boolean; predictions: number; dismissedAt: number | null; now: number }): boolean {
   if (a.state !== "ready" || !a.signedIn) return false;
   if (a.predictions < 1) return false;
+  if (a.dismissedAt && a.now - a.dismissedAt < 14 * 864e5) return false;
+  return true;
+}
+
+/**
+ * In-app nudge for INSTALLED-app users who have not turned notifications on yet (the usual reason an installed app
+ * "never gets notifications"). It is a banner with a button; the permission prompt only ever follows that tap.
+ * Signed in, standalone, push available and server ready, not on pages that already show the settings, and quiet
+ * for 14 days after "Not now" (shared with the prediction pre-prompt).
+ */
+export function shouldShowPushNudge(a: { state: PushUiState; serverEnabled: boolean | null; signedIn: boolean; standalone: boolean; path: string; dismissedAt: number | null; now: number }): boolean {
+  if (!a.standalone || !a.signedIn || a.state !== "ready" || a.serverEnabled !== true) return false;
+  if (/^\/(profile|admin|auth|predictions)(\/|$)/.test(a.path)) return false;
   if (a.dismissedAt && a.now - a.dismissedAt < 14 * 864e5) return false;
   return true;
 }

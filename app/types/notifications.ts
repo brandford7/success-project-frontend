@@ -4,6 +4,7 @@ export interface NotificationPreferences {
   streakAtRisk: boolean;
   vipExpiry: boolean;
   newVipTips: boolean;
+  newFreeTips: boolean;
   quietHoursEnabled: boolean;
   quietHoursStart: number; // 0-23
   quietHoursEnd: number; // 0-23

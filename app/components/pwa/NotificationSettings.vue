@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { detectIos } from "~/utils/pwaRules";
 import { toast } from "@hoppscotch/vue-sonner";
 import type { NotificationPreferences, PushDevice } from "~/types/notifications";
 
@@ -15,7 +16,8 @@ const toggles: { key: keyof NotificationPreferences; label: string; hint: string
   { key: "predictionSettled", label: "Prediction results", hint: "XP and streak after a match is settled" },
   { key: "streakAtRisk", label: "Streak reminders", hint: "A reminder to check in on days you have not yet" },
   { key: "vipExpiry", label: "Membership expiry", hint: "When your VIP plan is about to end or has ended" },
-  { key: "newVipTips", label: "New VIP tips", hint: "VIP members only" },
+  { key: "newFreeTips", label: "New free tips", hint: "When new free tips are posted. Grouped, at most 2 a day" },
+  { key: "newVipTips", label: "New VIP tips", hint: "VIP members only. Match names only, never the pick. At most 2 a day" },
 ];
 const hours = Array.from({ length: 24 }, (_, h) => h);
 const fmtHour = (h: number) => `${String(h).padStart(2, "0")}:00`;
@@ -51,7 +53,9 @@ async function test() {
 // switches show the saved choices only once this device can receive notifications; until then they are off and disabled
 const on = computed(() => push.state.value === "subscribed");
 const auth = useAuthStore();
-const visibleToggles = computed(() => toggles.filter((t) => t.key !== "newVipTips" || auth.hasActiveVip));
+const visibleToggles = computed(() => toggles.filter((t) => t.key !== "newVipTips" || auth.hasActiveVip || auth.isAdmin));
+const pwa = usePwa();
+const isIosDevice = computed(() => import.meta.client && detectIos(navigator.userAgent, navigator.maxTouchPoints, navigator.platform));
 const tzLabel = computed(() => (prefs.value && ["UTC", "Etc/UTC", "GMT", "Africa/Accra"].includes(prefs.value.timezone) ? "GMT" : prefs.value?.timezone));
 const detectTz = () => save({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
 </script>
@@ -62,10 +66,20 @@ const detectTz = () => save({ timezone: Intl.DateTimeFormat().resolvedOptions().
     <p class="mt-1 text-sm text-muted">Optional. Nothing is sent until you turn notifications on for this device. Once on, every type below is on by default and nothing arrives during your quiet hours. Predictions are for entertainment; please play responsibly (18+). If gambling is a problem, help is available.</p>
 
     <div v-if="push.state.value === 'ios-install'" class="mt-3 rounded-lg bg-info-soft p-3 text-sm text-info" role="note">
-      On iPhone and iPad, notifications only work from the installed app (iOS 16.4 or later). In Safari tap Share, then <strong>Add to Home Screen</strong>, and open the app from your home screen.
+      <p class="font-semibold">On iPhone and iPad, notifications only work in the home-screen app (iOS 16.4 or later).</p>
+      <ol class="mt-1 list-decimal space-y-0.5 pl-5">
+        <li>In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</li>
+        <li>Open the app from the new icon on your home screen (not from Safari).</li>
+        <li>Sign in there (the home-screen app keeps its own sign-in), then come back here and tap <strong>Turn on</strong>.</li>
+      </ol>
+    </div>
+    <div v-else-if="push.state.value === 'ios-update'" class="mt-3 rounded-lg bg-info-soft p-3 text-sm text-info" role="note">
+      Notifications need iOS or iPadOS 16.4 or later. Update in Settings, General, Software Update, then open the app from your home screen again.
     </div>
     <div v-else-if="push.state.value === 'denied'" class="mt-3 rounded-lg bg-warning-soft p-3 text-sm text-warning" role="note">
-      Notifications are blocked for this site. To turn them on, open your browser's site settings (the lock or tune icon next to the address), set Notifications to Allow, then reload this page.
+      <template v-if="isIosDevice">Notifications are blocked for this app. Open the iPhone <strong>Settings</strong> app, tap <strong>Notifications</strong>, choose <strong>Success Secrets Bet</strong> and turn on Allow Notifications. Then reopen the app.</template>
+      <template v-else-if="pwa.standalone.value">Notifications are blocked for this app. Long-press the app icon, tap <strong>App info</strong>, then <strong>Notifications</strong>, and allow them. Then reopen the app.</template>
+      <template v-else>Notifications are blocked for this site. To turn them on, open your browser's site settings (the lock or tune icon next to the address), set Notifications to Allow, then reload this page.</template>
     </div>
     <template v-else>
       <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3">
