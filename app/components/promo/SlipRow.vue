@@ -31,11 +31,11 @@ const uid = useId();
         </li>
       </ol>
       <ul class="mt-1 divide-y divide-line border-t border-line" :aria-label="`Booking codes for ${slip.label}`">
-        <!-- phones: bookmaker and "Open" on one line, the code under them; wider: one line -->
+        <!-- phones: bookmaker on its own line, then code, Copy and a short "Open" on one line; wider: all on one line -->
         <li v-for="c in slip.codes" :key="c.id" class="flex flex-wrap items-center gap-x-3 py-1.5">
-          <PromoPartnerLogo :item="c.partner" :height="24" :max-width="110" class="min-w-0 flex-1 sm:min-w-[7rem] sm:flex-none" />
-          <PromoCopyCode :code="c.code" :partner="c.partner.name" kind="booking" class="order-last w-full sm:order-none sm:w-auto" />
-          <a v-if="b.href(c)" :href="b.href(c)" rel="sponsored nofollow noopener" target="_blank" class="sm:ml-auto inline-flex min-h-tap items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-primary underline-offset-2 hover:underline" :aria-label="`Open ${c.partner.name} to load the slip (sponsored, opens in a new tab)`">Open {{ c.partner.name }}<UiIcon name="externalLink" :size="14" /></a>
+          <PromoPartnerLogo :item="c.partner" :height="24" :max-width="110" class="basis-full sm:min-w-[7rem] sm:basis-auto" />
+          <PromoCopyCode :code="c.code" :partner="c.partner.name" kind="booking" />
+          <a v-if="b.href(c)" :href="b.href(c)" rel="sponsored nofollow noopener" target="_blank" class="ml-auto inline-flex min-h-tap items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-primary underline-offset-2 hover:underline" :aria-label="`Open ${c.partner.name} to load the slip (sponsored, opens in a new tab)`"><span class="sm:hidden">Open</span><span class="hidden sm:inline">Open {{ c.partner.name }}</span><UiIcon name="externalLink" :size="14" /></a>
         </li>
       </ul>
       <details class="group text-sm">
