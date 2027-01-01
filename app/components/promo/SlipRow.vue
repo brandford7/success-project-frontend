@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// "Today's slip": a bookmaker booking code that loads our tips into the bet slip. Rows and hairlines like the offer
+// Slip row: a bookmaker booking code that loads our tips into the bet slip. Rows and hairlines like the offer
 // strip: the tips it holds, the total of our posted odds, one code per bookmaker with a copy button and a tracked
 // "Open" link (/go/<slug>?p=booking), three short steps, and the honest note. Client-loaded; renders the `fallback`
 // slot (the usual single offer) once the answer is known and there is no code, and nothing while loading.
@@ -10,6 +10,28 @@ const b = useBookingSlips(props.placement);
 const shown = computed(() => b.slips.value.slice(0, props.max));
 const settled = computed(() => b.status.value === "success" || b.status.value === "error");
 const uid = useId();
+
+// The heading names the day from the tips' kickoffs in the visitor's own time zone ("Free tips for today",
+// "... for tomorrow", "... for Sat 3 Jan"), so it never goes stale after midnight or says "tomorrow" in a
+// country where it is already that day. Slips load on the client only, so there is no SSR mismatch.
+function dayKey(d: Date) {
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+function dayName(d: Date) {
+  const now = new Date();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (dayKey(d) === dayKey(now)) return "today";
+  if (dayKey(d) === dayKey(tomorrow)) return "tomorrow";
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+}
+function slipHeading(slip: { isVip: boolean; label: string; tips: Array<{ kickoffTime: string }> }) {
+  const kind = slip.isVip ? "VIP tips" : "Free tips";
+  const days = slip.tips.map((t) => new Date(t.kickoffTime)).filter((d) => !Number.isNaN(d.getTime())).sort((a, b) => a.getTime() - b.getTime());
+  if (!days.length) return slip.label;
+  const first = days[0]!;
+  const last = days[days.length - 1]!;
+  return dayKey(first) === dayKey(last) ? `${kind} for ${dayName(first)}` : `${kind} for ${dayName(first)} and ${dayName(last)}`;
+}
 </script>
 <template>
   <div v-if="shown.length" v-bind="$attrs">
@@ -17,8 +39,8 @@ const uid = useId();
       <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <component :is="`h${headingLevel}`" :id="`${uid}-${si}`" class="flex min-w-0 items-center gap-2 font-sans text-base font-semibold tracking-normal">
           <UiIcon name="ticket" :size="18" class="text-muted" />
-          <span class="text-xs font-semibold uppercase tracking-wide text-muted">{{ slip.isVip ? "VIP slip" : "Today's slip" }}</span>
-          <span class="min-w-0 break-words">{{ slip.label }}</span>
+          <span class="text-xs font-semibold uppercase tracking-wide text-muted">Booking code</span>
+          <span class="min-w-0 break-words">{{ slipHeading(slip) }}</span>
         </component>
         <p v-if="slip.totalOdds" class="text-sm text-muted">Total odds when posted <span class="font-semibold tabular-nums text-fg">{{ oddsText(slip.totalOdds) }}</span></p>
       </div>
