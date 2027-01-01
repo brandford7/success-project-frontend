@@ -187,6 +187,9 @@
     parsePushPayload: parsePushPayload,
     notificationOptions: notificationOptions,
     pickClient: pickClient,
+    NAV_CACHE: "ssb-nav",
+    PENDING_NAV_KEY: "/__pending-nav",
+    PENDING_NAV_MAX_AGE_MS: 2 * 60 * 1000,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

@@ -267,6 +267,72 @@ describe("sw.js end to end with a fake worker scope", () => {
     await Promise.all(w2);
     expect(self.clients.openWindow).toHaveBeenCalledWith(ORIGIN + "/");
   });
+
+  it("click with no open window opens the tip and leaves it in the cache for iOS cold starts", async () => {
+    const { handlers, self, put } = boot();
+    const w: Promise<any>[] = [];
+    handlers.notificationclick({ notification: { close() {}, data: { url: "/tips/abc" } }, waitUntil: (p: Promise<any>) => w.push(p) });
+    await Promise.all(w);
+    expect(put).toHaveBeenCalledWith("ssb-nav", ORIGIN + "/__pending-nav");
+    expect(self.clients.openWindow).toHaveBeenCalledWith(ORIGIN + "/tips/abc");
+  });
+
+  it("click on a resumed window falls back to a NAVIGATE message when navigate() fails or is missing", async () => {
+    for (const nav of [vi.fn(async () => { throw new Error("iOS"); }), vi.fn(async () => null), undefined]) {
+      const { handlers, self } = boot();
+      const postMessage = vi.fn();
+      const win: any = { url: ORIGIN + "/", postMessage, focus: vi.fn(async () => { throw new Error("not allowed"); }), navigate: nav };
+      self.clients.matchAll = async () => [win];
+      const w: Promise<any>[] = [];
+      handlers.notificationclick({ notification: { close() {}, data: { url: "/tips/abc" } }, waitUntil: (p: Promise<any>) => w.push(p) });
+      await Promise.all(w);
+      expect(postMessage).toHaveBeenCalledWith({ type: "NAVIGATE", url: "/tips/abc" });
+      expect(self.clients.openWindow).not.toHaveBeenCalled();
+    }
+  });
+
+  it("click on a resumed window that navigates does not also post a message", async () => {
+    const { handlers, self } = boot();
+    const postMessage = vi.fn();
+    const win: any = { url: ORIGIN + "/", postMessage, focus: vi.fn(async function (this: any) { return win; }), navigate: vi.fn(async () => win) };
+    self.clients.matchAll = async () => [win];
+    const w: Promise<any>[] = [];
+    handlers.notificationclick({ notification: { close() {}, data: { url: "/tips/abc" } }, waitUntil: (p: Promise<any>) => w.push(p) });
+    await Promise.all(w);
+    expect(win.navigate).toHaveBeenCalledWith(ORIGIN + "/tips/abc");
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+});
+
+import { consumePendingNav, NAV_CACHE, PENDING_NAV_KEY, PENDING_NAV_MAX_AGE_MS } from "../app/utils/pendingNav";
+describe("pending notification target (page side)", () => {
+  const R2 = R;
+  function store(value: unknown) {
+    let entry: any = value === undefined ? undefined : { json: async () => value };
+    const cache = { match: vi.fn(async () => entry), delete: vi.fn(async () => { entry = undefined; return true; }) };
+    return { s: { open: vi.fn(async () => cache) } as any, cache };
+  }
+  const now = 1_800_000_000_000;
+  it("matches the worker's names", () => {
+    expect([NAV_CACHE, PENDING_NAV_KEY, PENDING_NAV_MAX_AGE_MS]).toEqual([R2.NAV_CACHE, R2.PENDING_NAV_KEY, R2.PENDING_NAV_MAX_AGE_MS]);
+  });
+  it("returns a fresh target once and clears it", async () => {
+    const { s, cache } = store({ url: "/tips/abc", t: now - 5000 });
+    expect(await consumePendingNav("/", now, s)).toBe("/tips/abc");
+    expect(cache.delete).toHaveBeenCalledWith(PENDING_NAV_KEY);
+    expect(await consumePendingNav("/", now, s)).toBeNull();
+  });
+  it("ignores stale, unsafe or already-open targets, and clears them", async () => {
+    for (const [v, cur] of [[{ url: "/tips/abc", t: now - 3 * 60_000 }, "/"], [{ url: "//evil.example", t: now }, "/"], [{ url: "https://evil.example", t: now }, "/"], [{ url: "/tips/abc", t: now }, "/tips/abc"], [{ url: "/x" }, "/"]] as const) {
+      const { s, cache } = store(v);
+      expect(await consumePendingNav(cur, now, s)).toBeNull();
+      expect(cache.delete).toHaveBeenCalled();
+    }
+  });
+  it("does nothing without Cache Storage or an entry", async () => {
+    expect(await consumePendingNav("/", now, undefined)).toBeNull();
+    expect(await consumePendingNav("/", now, store(undefined).s)).toBeNull();
+  });
 });
 
 import { formatKickoff } from "../app/utils/format";

@@ -11,6 +11,11 @@ export default defineNuxtPlugin((nuxtApp) => {
         if (e.data?.type === "NAVIGATE" && typeof e.data.url === "string" && /^\/(?![/\\])/.test(e.data.url)) navigateTo(e.data.url);
       });
     }
+    // notification taps: the worker also leaves the target in the cache (iOS may ignore navigate/openWindow URLs)
+    const router = useRouter();
+    const takePendingNav = () => consumePendingNav(router.currentRoute.value.fullPath).then((url) => { if (url) navigateTo(url); });
+    takePendingNav();
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") takePendingNav(); });
     // after sign-in/app start: upsert the browser subscription (no prompt, no-op when push is off)
     const auth = useAuthStore();
     watch(() => auth.isAuthenticated, (on) => { if (on) setTimeout(() => usePush().syncSubscription(), 3000); }, { immediate: true });

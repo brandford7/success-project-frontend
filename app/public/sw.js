@@ -23,7 +23,7 @@ self.addEventListener("activate", function (event) {
       return Promise.all(
         keys
           .filter(function (k) {
-            return k.indexOf("ssb-") === 0 && k !== R.PRECACHE && k !== R.ASSETS;
+            return k.indexOf("ssb-") === 0 && k !== R.PRECACHE && k !== R.ASSETS && k !== R.NAV_CACHE;
           })
           .map(function (k) {
             return caches.delete(k);
@@ -106,17 +106,46 @@ self.addEventListener("notificationclick", function (event) {
   event.notification.close();
   var path = R.safeDeepLink(event.notification.data && event.notification.data.url);
   var target = new URL(path, self.location.origin).href;
+  // iOS home-screen apps often ignore navigate() on a resumed window and can cold-start at start_url instead of
+  // the openWindow() URL. So the target is also left in the cache; the page picks it up when it starts or becomes
+  // visible (pwa.client.ts) and clears it. Each step below may fail without stopping the others.
+  var remember = caches
+    .open(R.NAV_CACHE)
+    .then(function (c) {
+      return c.put(self.location.origin + R.PENDING_NAV_KEY, new Response(JSON.stringify({ url: path, t: Date.now() }), { headers: { "content-type": "application/json" } }));
+    })
+    .catch(function () {});
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
-      var c = R.pickClient(list, self.location.origin);
-      if (c) {
-        return c.focus().then(function (f) {
-          var w = f || c;
-          if (w.navigate) return w.navigate(target);
-          w.postMessage({ type: "NAVIGATE", url: path });
-        });
-      }
-      return self.clients.openWindow(target);
+    remember.then(function () {
+      return self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+        var c = R.pickClient(list, self.location.origin);
+        if (!c) return self.clients.openWindow(target);
+        var tell = function () {
+          try {
+            c.postMessage({ type: "NAVIGATE", url: path });
+          } catch (e) {
+            /* window gone */
+          }
+        };
+        return Promise.resolve()
+          .then(function () {
+            return c.focus();
+          })
+          .catch(function () {
+            return c;
+          })
+          .then(function (f) {
+            var w = f || c;
+            if (!w.navigate) return tell();
+            return Promise.resolve()
+              .then(function () {
+                return w.navigate(target);
+              })
+              .then(function (r) {
+                if (!r) tell();
+              }, tell);
+          });
+      });
     }),
   );
 });
