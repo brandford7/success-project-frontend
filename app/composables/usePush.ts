@@ -92,7 +92,7 @@ export function usePush() {
 
   const route = useRoute();
   const showNudge = computed(() =>
-    shouldShowPushNudge({ state: state.value, serverEnabled: serverEnabled.value, signedIn: auth.isAuthenticated, standalone: pwa.standalone.value, path: route.path, dismissedAt: pwa.mem.value.pushDismissedAt, now: Date.now() }),
+    shouldShowPushNudge({ state: state.value, serverEnabled: serverEnabled.value, signedIn: auth.isAuthenticated, standalone: pwa.standalone.value, path: route.path, dismissedAt: pwa.mem.value.pushDismissedAt, now: Date.now(), visitDays: pwa.mem.value.days.length, predictions: pwa.mem.value.predictions, installPromptVisible: pwa.showInstall.value }),
   );
 
   /** Reads browser + server state. Safe to call often; never prompts. */

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Shown only inside the INSTALLED app (standalone), signed in, when this device has not turned notifications on.
+// Signed in, this device has not turned notifications on: in the installed app, and in browser tabs with Web Push
+// from the second visit day (rules: shouldShowPushNudge).
 // Never prompts by itself: the browser permission prompt appears only after a tap on "Turn on" (same user gesture,
 // which iOS requires). "Not now" hides it for 14 days.
 import { toast } from "@hoppscotch/vue-sonner";

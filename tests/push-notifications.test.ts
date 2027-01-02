@@ -16,11 +16,23 @@ describe("iOS states", () => {
   it("non-iOS browsers without push stay hidden", () => expect(resolvePushState({ ...base, isIos: false, supported: false })).toBe("unsupported"));
 });
 
-describe("installed-app nudge", () => {
+describe("notifications nudge (installed app and browser tabs)", () => {
   const now = Date.UTC(2026, 5, 10);
   const base = { state: "ready" as const, serverEnabled: true as boolean | null, signedIn: true, standalone: true, path: "/", dismissedAt: null as number | null, now };
   it("shows in the installed app, signed in, push ready", () => expect(shouldShowPushNudge(base)).toBe(true));
-  it("never in a normal browser tab", () => expect(shouldShowPushNudge({ ...base, standalone: false })).toBe(false));
+  it("browser tab: from the second visit day or first prediction, never on the first visit", () => {
+    const tab = { ...base, standalone: false };
+    expect(shouldShowPushNudge(tab)).toBe(false);
+    expect(shouldShowPushNudge({ ...tab, visitDays: 1 })).toBe(false);
+    expect(shouldShowPushNudge({ ...tab, visitDays: 2 })).toBe(true);
+    expect(shouldShowPushNudge({ ...tab, visitDays: 1, predictions: 1 })).toBe(true);
+    expect(shouldShowPushNudge({ ...tab, visitDays: 5, signedIn: false })).toBe(false);
+  });
+  it("iPhone Safari tab (no Web Push) gets no nudge", () => expect(shouldShowPushNudge({ ...base, standalone: false, visitDays: 5, state: "ios-install" })).toBe(false));
+  it("never on top of the install banner", () => {
+    expect(shouldShowPushNudge({ ...base, installPromptVisible: true })).toBe(false);
+    expect(shouldShowPushNudge({ ...base, standalone: false, visitDays: 3, installPromptVisible: true })).toBe(false);
+  });
   it("never signed out", () => expect(shouldShowPushNudge({ ...base, signedIn: false })).toBe(false));
   it("never once subscribed, denied or unsupported", () => {
     for (const state of ["subscribed", "denied", "unsupported", "server-disabled", "ios-install", "ios-update"] as const) expect(shouldShowPushNudge({ ...base, state })).toBe(false);

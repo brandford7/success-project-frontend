@@ -43,13 +43,29 @@ export function shouldShowPushPrePrompt(a: { state: PushUiState; signedIn: boole
 }
 
 /**
- * In-app nudge for INSTALLED-app users who have not turned notifications on yet (the usual reason an installed app
- * "never gets notifications"). It is a banner with a button; the permission prompt only ever follows that tap.
- * Signed in, standalone, push available and server ready, not on pages that already show the settings, and quiet
- * for 14 days after "Not now" (shared with the prediction pre-prompt).
+ * Nudge for signed-in users who have not turned notifications on yet on this device: in the INSTALLED app (the usual
+ * reason an installed app "never gets notifications") and, since Jan 2027, in normal browser tabs where Web Push
+ * works (Android Chrome, desktop browsers). It is a banner with a button; the permission prompt only ever follows
+ * that tap. Browser tabs wait for a second visit day or a first prediction, so nobody is asked on their first visit.
+ * Push available and server ready, not on pages that already show the settings, never on top of the install banner,
+ * and quiet for 14 days after "Not now" (shared with the prediction pre-prompt). iPhone Safari tabs have no Web Push
+ * (state "ios-install"), so they get the install banner's Add to Home Screen steps instead.
  */
-export function shouldShowPushNudge(a: { state: PushUiState; serverEnabled: boolean | null; signedIn: boolean; standalone: boolean; path: string; dismissedAt: number | null; now: number }): boolean {
-  if (!a.standalone || !a.signedIn || a.state !== "ready" || a.serverEnabled !== true) return false;
+export function shouldShowPushNudge(a: {
+  state: PushUiState;
+  serverEnabled: boolean | null;
+  signedIn: boolean;
+  standalone: boolean;
+  path: string;
+  dismissedAt: number | null;
+  now: number;
+  visitDays?: number;
+  predictions?: number;
+  installPromptVisible?: boolean;
+}): boolean {
+  if (!a.signedIn || a.state !== "ready" || a.serverEnabled !== true) return false;
+  if (a.installPromptVisible) return false;
+  if (!a.standalone && (a.visitDays ?? 0) < 2 && (a.predictions ?? 0) < 1) return false;
   if (/^\/(profile|admin|auth|predictions)(\/|$)/.test(a.path)) return false;
   if (a.dismissedAt && a.now - a.dismissedAt < 14 * 864e5) return false;
   return true;
