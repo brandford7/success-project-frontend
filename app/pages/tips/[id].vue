@@ -157,7 +157,7 @@ useHead({
           <p class="mt-1 flex items-center gap-1.5 text-sm text-muted"><UiIcon name="clock3" :size="14" /><UiLocalTime :value="tip.kickoffTime" /></p>
         </div>
         <dl class="grid grid-cols-2 gap-px border-t border-line bg-line">
-          <div class="col-span-2 bg-surface px-4 py-3 sm:px-6"><dt class="text-xs text-muted">Pick</dt><dd class="mt-0.5 text-lg font-semibold">{{ formatPick(tip.pick) }}</dd></div>
+          <div class="col-span-2 bg-surface px-4 py-3 sm:px-6"><dt class="text-xs text-muted">Pick</dt><dd class="mt-0.5 text-lg font-semibold">{{ formatPick(tip.pick) }}</dd><dd v-if="isLowerConfidence(tip)" class="mt-0.5 text-sm text-muted">Lower confidence pick: below our usual standard, so we post it free. The write-up below says why.</dd></div>
           <div class="bg-surface px-4 py-3 sm:px-6" :class="showMarket ? '' : 'col-span-2'"><dt class="text-xs text-muted">Odds</dt><dd class="mt-0.5 font-display text-xl tabular-nums">{{ Number(tip.odds).toFixed(2) }}</dd></div>
           <div v-if="showMarket" class="bg-surface px-4 py-3 sm:px-6"><dt class="text-xs text-muted">Market</dt><dd class="mt-0.5 font-semibold">{{ formatMarket(tip.category) }}</dd></div>
         </dl>

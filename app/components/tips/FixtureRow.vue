@@ -13,6 +13,7 @@ const settled = computed(() => props.tip.status !== "pending");
 const hasScore = computed(() => props.tip.homeScore != null && props.tip.awayScore != null);
 const winner = computed(() => (!hasScore.value ? -1 : props.tip.homeScore! > props.tip.awayScore! ? 0 : props.tip.homeScore! < props.tip.awayScore! ? 1 : -1));
 const locked = computed(() => props.tip.isVip && !props.tip.pick);
+const lower = computed(() => isLowerConfidence(props.tip));
 
 // time-relative state only after mount (SSR and first client render must match), refreshed once a minute
 const now = ref<number | null>(null);
@@ -63,6 +64,7 @@ const to = computed(() => (props.link ? tipPath(props.tip) : undefined));
       <span v-else class="inline-flex min-w-0 items-center gap-1.5">
         <span v-if="tip.isVip && !hideVip" class="vip-scope inline-flex items-center rounded px-1.5 py-0.5 text-xs font-semibold"><UiIcon name="crown" :size="12" /><span class="sr-only">VIP</span></span>
         <UiPickBadge :pick="tip.pick" :odds="tip.odds" />
+        <span v-if="lower" class="whitespace-nowrap text-xs text-muted" title="Below our usual standard: see the write-up">Lower confidence</span>
       </span>
       <span v-if="settled && OUTCOME[tip.status]" class="inline-flex items-center gap-1 text-sm font-semibold" :class="OUTCOME[tip.status].cls"><UiIcon :name="OUTCOME[tip.status].icon" :size="14" />{{ OUTCOME[tip.status].word }}</span>
       <span v-else-if="predicted" class="inline-flex items-center gap-1 text-sm font-semibold text-primary"><UiIcon name="circleCheck" :size="14" /><span>Your call is in</span></span>
