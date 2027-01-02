@@ -188,3 +188,83 @@ export function claimState(items: MyRewardClaim[]): "none" | "pending" | "approv
   if (items.some((c) => c.status === "pending")) return "pending";
   return items.length ? "rejected" : "none";
 }
+
+/* ---------- public board: slips grouped by kick-off, one bookmaker at a time ---------- */
+
+/** Short steps shown above the slips, in the order the visitor does them. */
+export const BOARD_STEPS = ["Copy the code", "Open the bookmaker", "Paste it in “Load booking code” on the bet slip"] as const;
+/** Footer note under the slips (honest: odds move, tips can lose). */
+export const BOARD_NOTE = "Odds can change after we post. Check each selection and the odds before you place the bet. Tips are opinions and can lose. 18+, bet only what you can afford.";
+/** localStorage key for the visitor's chosen bookmaker (a partner id; nothing personal). */
+export const BOOKMAKER_PREF_KEY = "ssb.bookmaker";
+
+export interface BoardCode extends SlipCode { tipIds: string[] }
+export interface BoardSlip { key: string; label: string; isVip: boolean; validUntil: string; tips: SlipTip[]; codes: BoardCode[]; combinedOdds: number | null }
+
+/**
+ * The API groups codes by their exact set of tips, so a bookmaker that lacks one game comes back as its own slip.
+ * Here codes with the same label (and VIP flag) whose tips are a subset of one another become ONE slip: the tips are
+ * the union, and each code keeps the ids of the tips it really holds (so the page can say "4 of 5 tips").
+ * Ordered by the first kick-off. Combined odds are the product of our posted odds for the union.
+ */
+export function mergeSlips(slips: Slip[]): BoardSlip[] {
+  const groups: BoardSlip[] = [];
+  const bySize = [...slips].sort((a, b) => b.tips.length - a.tips.length);
+  for (const s of bySize) {
+    const ids = s.tips.map((t) => t.id);
+    const name = s.label.trim().toLowerCase();
+    const g = groups.find((x) => x.isVip === s.isVip && x.label.trim().toLowerCase() === name && ids.every((id) => x.tips.some((t) => t.id === id)));
+    if (!g) {
+      groups.push({ key: s.key, label: s.label, isVip: s.isVip, validUntil: s.validUntil, tips: [...s.tips], codes: s.codes.map((c) => ({ ...c, tipIds: ids })), combinedOdds: null });
+      continue;
+    }
+    if (Date.parse(s.validUntil) < Date.parse(g.validUntil)) g.validUntil = s.validUntil;
+    for (const c of s.codes) if (!g.codes.some((x) => x.partner.id === c.partner.id)) g.codes.push({ ...c, tipIds: ids });
+  }
+  for (const g of groups) {
+    g.tips.sort((a, b) => Date.parse(a.kickoffTime) - Date.parse(b.kickoffTime));
+    g.combinedOdds = slipOdds(g.tips.map((t) => t.odds));
+  }
+  return groups.sort((a, b) => Date.parse(a.tips[0]!.kickoffTime) - Date.parse(b.tips[0]!.kickoffTime) || a.key.localeCompare(b.key));
+}
+
+const dayStamp = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+/** Part of the day in the visitor's own clock. */
+export function dayPart(d: Date): string {
+  const h = d.getHours();
+  return h < 12 ? "Morning" : h < 17 ? "Afternoon" : h < 21 ? "Evening" : "Late";
+}
+/**
+ * Slip titles from the first kick-off in local time: "Afternoon", "Tomorrow evening", "Sun 4 Jan, afternoon";
+ * numbered when two slips share a title ("Afternoon 1", "Afternoon 2").
+ */
+export function boardTitles(slips: Pick<BoardSlip, "tips">[], now: Date): string[] {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const base = slips.map((s) => {
+    const d = new Date(s.tips[0]!.kickoffTime);
+    const part = dayPart(d);
+    if (dayStamp(d) === dayStamp(now)) return part;
+    if (dayStamp(d) === dayStamp(tomorrow)) return `Tomorrow ${part.toLowerCase()}`;
+    return `${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}, ${part.toLowerCase()}`;
+  });
+  const total = new Map<string, number>();
+  for (const t of base) total.set(t, (total.get(t) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return base.map((t) => {
+    if ((total.get(t) ?? 0) < 2) return t;
+    const n = (seen.get(t) ?? 0) + 1;
+    seen.set(t, n);
+    return `${t} ${n}`;
+  });
+}
+
+/** Every bookmaker that has at least one code on the board, in the API's order. */
+export function boardPartners(slips: Pick<BoardSlip, "codes">[]): SlipPartner[] {
+  const out: SlipPartner[] = [];
+  for (const s of slips) for (const c of s.codes) if (!out.some((p) => p.id === c.partner.id)) out.push(c.partner);
+  return out;
+}
+
+/** The chosen bookmaker if it is on the board, else the first one. */
+export const activePartnerId = (partners: Pick<SlipPartner, "id">[], chosen: string | null) =>
+  (chosen && partners.some((p) => p.id === chosen) ? chosen : partners[0]?.id) ?? null;

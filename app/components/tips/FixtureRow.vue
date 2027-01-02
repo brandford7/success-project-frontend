@@ -14,6 +14,9 @@ const hasScore = computed(() => props.tip.homeScore != null && props.tip.awaySco
 const winner = computed(() => (!hasScore.value ? -1 : props.tip.homeScore! > props.tip.awayScore! ? 0 : props.tip.homeScore! < props.tip.awayScore! ? 1 : -1));
 const locked = computed(() => props.tip.isVip && !props.tip.pick);
 const lower = computed(() => isLowerConfidence(props.tip));
+// the booking-code slip on this page that holds this tip (filled by PromoSlipRow on the client)
+const slipIndex = useSlipIndex();
+const inSlip = computed(() => slipIndex.value[props.tip.id] ?? null);
 
 // time-relative state only after mount (SSR and first client render must match), refreshed once a minute
 const now = ref<number | null>(null);
@@ -66,6 +69,7 @@ const to = computed(() => (props.link ? tipPath(props.tip) : undefined));
         <UiPickBadge :pick="tip.pick" :odds="tip.odds" />
         <span v-if="lower" class="whitespace-nowrap text-xs text-muted" title="Below our usual standard: see the write-up">Lower confidence</span>
       </span>
+      <a v-if="inSlip" :href="`#${inSlip.anchor}`" class="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-primary underline-offset-2 hover:underline"><UiIcon name="ticket" :size="12" />In {{ inSlip.title }} code</a>
       <span v-if="settled && OUTCOME[tip.status]" class="inline-flex items-center gap-1 text-sm font-semibold" :class="OUTCOME[tip.status].cls"><UiIcon :name="OUTCOME[tip.status].icon" :size="14" />{{ OUTCOME[tip.status].word }}</span>
       <span v-else-if="predicted" class="inline-flex items-center gap-1 text-sm font-semibold text-primary"><UiIcon name="circleCheck" :size="14" /><span>Your call is in</span></span>
       <button v-else-if="canPredict" type="button" class="fx-predict"  :aria-label="`Predict ${teams.join(' versus ')}`" @click="emit('predict', tip)"><UiIcon name="target" :size="16" />Predict</button>

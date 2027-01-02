@@ -41,7 +41,7 @@ onMounted(async () => {
     <UiPaywall v-if="forbidden && !pastDue" class="mt-5" title="VIP picks are for members" />
     <template v-else-if="!forbidden">
       <!-- VIP booking-code slips (the API returns them to live VIP members only) -->
-      <PromoSlipRow placement="vip" :max="5" class="mb-4" />
+      <PromoSlipRow placement="vip" class="mb-4" />
       <TipsBrowseFilters :filters="filters" :days="days" :day-counts="dayCounts" :counts-known="countsKnown" :leagues="leagues" :league-counts-known="leagueCountsKnown" :total="total" :refreshing="refreshing" :now="now" hide-access controls="vip-panel" @set="(p, m) => b.set(p, m)" @clear="b.clearAll()" @picker="b.setLeaguePicker" />
       <div id="vip-panel" role="tabpanel" :aria-labelledby="`tab-${filters.tab}`" class="mt-4" :aria-busy="pending">
         <div v-if="pending && !data"><div class="overflow-hidden rounded-card border border-line bg-surface"><div v-for="i in 4" :key="i" class="flex gap-3 border-t border-line px-4 py-3 first:border-t-0"><div class="skeleton h-8 w-12" /><div class="flex-1 space-y-2"><div class="skeleton h-4 w-2/3" /><div class="skeleton h-4 w-1/2" /></div></div></div></div>
