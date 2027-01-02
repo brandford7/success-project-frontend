@@ -7,6 +7,7 @@ const nav = [
   { to: "/admin", label: "Overview", icon: "layout", exact: true },
   { to: "/admin/tips", label: "Tips", icon: "list", exact: false, not: "/admin/tips/pending" },
   { to: "/admin/tips/pending", label: "Settle", icon: "listChecks", exact: true },
+  { to: "/admin/approvals", label: "VIP approvals", icon: "shieldCheck", exact: true },
   { to: "/admin/users", label: "Users", icon: "users", exact: false },
   { to: "/admin/subscriptions", label: "Subscriptions", icon: "crown", exact: false },
   { to: "/admin/tipsters", label: "Tipsters", icon: "userCheck", exact: false },

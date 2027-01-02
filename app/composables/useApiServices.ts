@@ -193,6 +193,12 @@ export function useApiServices() {
         $api.patch<Tip>(`/tips/${id}/status`, body).then((r) => r.data),
     },
     /** VIP prices per currency and the currency x gateway switches (admin only). */
+    /** VIP tips posted by the automation, waiting for the owner (backend: /admin/approvals). */
+    adminApprovals: {
+      list: () => $api.get<{ items: HeldTip[] }>("/admin/approvals").then((r) => r.data.items),
+      approve: (id: string) => $api.post<HeldTip>(`/admin/approvals/${id}/approve`).then((r) => r.data),
+      reject: (id: string) => $api.post(`/admin/approvals/${id}/reject`).then(() => undefined),
+    },
     adminPricing: {
       get: () => $api.get<AdminPricing>("/admin/pricing").then((r) => r.data),
       setPrice: (body: { planId: string; currency: string; amount?: string; isActive?: boolean }) =>
@@ -215,3 +221,6 @@ export function useApiServices() {
 export function errMsg(e: any, fallback = "Something went wrong"): string {
   return apiMessage(e, fallback);
 }
+
+/** A VIP tip the automation posted, hidden until the owner approves it. */
+export interface HeldTip { id: string; match: string; league: string; pick: string; category: string; odds: number; kickoffTime: string; isVip: boolean; status: string; awaitingApproval: boolean; reasoning: string | null }
